@@ -6,10 +6,12 @@ Julia interface to the MATLAB MLSpike toolbox (Deneux et al. 2016).
 CurrentModule = CalciumSpike
 ```
 
-!!! warning "Lazy loading"
-    MLSpike functions are loaded only when `MATLAB.jl` is present in the
-    environment. Load MATLAB.jl before CalciumSpike, or trigger loading with
-    `import MATLAB` after `using CalciumSpike`.
+!!! warning "Package extension"
+    The MLSpike functions are implemented in the `CalciumSpikeMATLABExt`
+    package extension, which is loaded when MATLAB.jl is loaded
+    (`using MATLAB`, before or after `using CalciumSpike`). Without MATLAB.jl
+    the functions exist but have no methods. The examples on this page are not
+    run by the test suite because they need a MATLAB installation.
 
 ## Requirements
 
@@ -22,7 +24,7 @@ CurrentModule = CalciumSpike
 
 ## Setup
 
-```julia
+```julia norun
 import MATLAB
 using CalciumSpike
 
@@ -41,7 +43,7 @@ autocalibration(calcium)          # estimate a, tau, sigma from data
 
 Or use the high-level wrapper:
 
-```julia
+```julia norun
 result = MLspike_estimate(calcium)
 # result.spikest, result.fit, result.drift
 ```
@@ -52,6 +54,6 @@ result = MLspike_estimate(calcium)
 Modules = [CalciumSpike]
 Order   = [:function]
 Filter  = t -> nameof(t) in (:activate_MLSpike, :generate_spike_train, :spk_calcium,
-                              :autocalibration, :estimation_params, :spike_estimate,
+                              :MLSpike_params, :autocalibration, :estimation_params, :spike_estimate,
                               :MLspike_estimate, :evaluate_MLspike)
 ```

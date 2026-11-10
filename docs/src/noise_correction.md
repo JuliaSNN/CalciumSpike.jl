@@ -20,6 +20,17 @@ within-condition variability. The corrected correlation is:
 Pairs where the correction factor is below a threshold (< 0.05) are set to
 zero to avoid amplifying noise-dominated estimates.
 
+## Example
+
+```julia
+using CalciumSpike
+
+# 20 units, 50 samples, 10 trials; units share one of 4 underlying signals
+data = generate_synthetic_data(20, 50, 10; num_signals = 4, noise_level = 1.0, seed = 1)
+ρ = noise_correction(data; n_group = 2)
+size(ρ) == (20, 20)
+```
+
 ## Functions
 
 ```@autodocs

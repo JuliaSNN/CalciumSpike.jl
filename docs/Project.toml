@@ -1,2 +1,9 @@
 [deps]
+CalciumSpike = "62725a0d-c079-4df9-bb14-4eacc1bfbdff"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+
+[sources]
+CalciumSpike = {path = ".."}
+
+[compat]
+Documenter = "1"

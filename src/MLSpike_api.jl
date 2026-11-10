@@ -53,6 +53,16 @@ See also [`MLSpike_params`](@ref), [`spike_estimate`](@ref).
 """
 function spk_calcium end
 
+"""
+    MLSpike_params(; saturation=0.1, dt=0.02, drift_parameter=[5, 0.015]) -> params
+
+Build a MATLAB `spk_calcium` parameter struct with the given saturation, frame
+interval `dt` (seconds) and drift parameters; amplitude `a`, decay `tau` and
+noise `sigma` are drawn log-uniformly from the MLspike default ranges. Use it
+as `params` of [`spk_calcium`](@ref).
+
+Requires MATLAB.jl to be loaded.
+"""
 function MLSpike_params end
 
 """

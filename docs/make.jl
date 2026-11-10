@@ -8,15 +8,18 @@ pages = [
     "Noise Correction" => "noise_correction.md",
     "MLSpike"          => "mlspike.md",
     "Visualization"    => "visualization.md",
-    # "API Reference"    => "api_reference.md",
+    "Other functions"  => "api.md",
 ]
 
 makedocs(
     sitename = "CalciumSpike.jl",
+    authors  = "Alessio Quaresima",
     modules  = [CalciumSpike],
-    warnonly = [:autodocs_block, :missing_docs, :cross_references],
-    format   = Documenter.HTML(),
+    doctest  = true,
+    format   = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true",
+                               edit_link = "main",
+                               canonical = "https://juliasnn.github.io/CalciumSpike.jl/stable/"),
     pages    = pages,
 )
 
-deploydocs(repo = "github.com/aquaresi/CalciumSpike.jl.git")
+deploydocs(repo = "github.com/JuliaSNN/CalciumSpike.jl.git", devbranch = "main", push_preview = false)

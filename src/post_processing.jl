@@ -78,7 +78,7 @@ assuming single-exponential calcium dynamics with decay `τ` and amplitude `A`:
     r(t) ≈ (dF/dt + F/τ) / A
 
 The time derivative is computed as a forward difference; the last sample is
-padded with zero. No smoothing is applied; call [`gaussian_smooth`](@ref)
+padded with zero. No smoothing is applied; call `gaussian_smooth` (SNNModels.jl)
 afterwards if needed.
 
 `frame_rate`, `τ` and `A` can be any real numbers; they are converted to the
@@ -91,7 +91,7 @@ result.
 - `τ`: calcium decay time constant (ms), in the same time unit as `1 / frame_rate`
 - `A`: ΔF/F per spike (default 0.2)
 
-See also [`calcium_postprocess`](@ref), [`gaussian_smooth`](@ref).
+See also [`calcium_postprocess`](@ref), `gaussian_smooth` (SNNModels.jl).
 """
 function deconvolve_df_f(F::AbstractVector{<:Real}, frame_rate::Real, τ::Real, A::Real=0.2)
     T = float(eltype(F))
@@ -109,7 +109,7 @@ end
 
 Deconvolve and smooth a ΔF/F trace in one step:
 1. [`deconvolve_df_f`](@ref) with `params.τ` and `params.A`, frame rate `1 / (r[2] - r[1])`
-2. [`gaussian_smooth`](@ref) with width `params.σsmooth` and shape `params.skewed`
+2. `gaussian_smooth` (SNNModels.jl) with width `params.σsmooth` and shape `params.skewed`
 
 # Arguments
 - `signal`: ΔF/F trace, for example from [`delta_f_over_f`](@ref)
@@ -120,7 +120,7 @@ Deconvolve and smooth a ΔF/F trace in one step:
 - the deconvolved and smoothed activity, same length as `signal` (one vector per
   trace for the vector-of-traces method)
 
-See also [`deconvolve_df_f`](@ref), [`gaussian_smooth`](@ref).
+See also [`deconvolve_df_f`](@ref), `gaussian_smooth` (SNNModels.jl).
 """
 function calcium_postprocess(fluo::AbstractVector{<:Real}, r::AbstractVector, params::CaPostProcess)
     δT = r[2] - r[1]

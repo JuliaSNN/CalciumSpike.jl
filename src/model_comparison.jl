@@ -27,7 +27,7 @@ See also [`calcium_postprocess`](@ref), [`calcium_trace`](@ref).
 function ca_fr_correlation(spike_rate::Real,
     params_model::CaModel,
     params_post::CaPostProcess;
-    sim_time=40s::Real, 
+    sim_time::Real=40s,
     sr::Real=50Hz,
     n_samples::Int = 10
     )
@@ -39,27 +39,27 @@ function ca_fr_correlation(spike_rate::Real,
     monitor!(pop, :fire)
     sim!(model, sim_time)
     dt = 1/sr
-    
-    # Merge parameters with current g
-    
-    # Generate calcium trace
     interval = (0s, get_time(model))
-    correlation  = tmap(1:n_samples) do s
+    # same sampling grid as `run_comparison` and `biophysical_calcium`: one sample per frame,
+    # as many samples as the single-train `calcium_trace` output
+    grid = dt:dt:get_time(model)
+    correlation = tmap(1:n_samples) do s
         # Compute ground-truth firing rate
-        fr, r_fr = firing_rate(pop, 0:dt:get_time(model), neurons=s)
-        gcamp, r_gcamp = firing_rate(pop, 0:dt:get_time(model), kernel = gcamp6_kernel, τr = 100ms, τd = 2000ms, neurons=s)
-        ca = calcium_trace(SNN.spiketimes(pop)[s], sr, interval; params_model)
+        fr, r_fr = firing_rate(pop, grid, neurons=s)
+        gcamp, r_gcamp = firing_rate(pop, grid, kernel = gcamp6_kernel, τr = 100ms, τd = 2000ms, neurons=s)
+        ca = calcium_trace(spiketimes(pop)[s], sr, interval; params = params_model)
         
         # Convert to ΔF/F
         signal, r_signal = delta_f_over_f(ca.t, ca.F, q=0.08)
         signal_doubleexp, r_double = delta_f_over_f(r_gcamp, gcamp(1, r_gcamp), q=0.08)
         
         # Apply smoothing and deconvolution
-        dec_signal, r_dec = calcium_postprocess(signal, r_signal, params_post)
-        dec_doubleexp, r_double = calcium_postprocess(signal_doubleexp, r_double, params_post)
-        
+        dec_signal = calcium_postprocess(signal, r_signal, params_post)
+        dec_doubleexp = calcium_postprocess(signal_doubleexp, r_double, params_post)
+
         # Compute correlation with ground truth
-        [cor(dec_signal, fr(1, r_dec)), cor(dec_doubleexp, fr(1, r_double)), cor(dec_signal, dec_doubleexp)]
+        # (the calcium samples are paired with the frame grid by index, as in `biophysical_calcium`)
+        [cor(dec_signal, fr(1, r_fr)), cor(dec_doubleexp, fr(1, r_double)), cor(dec_signal, dec_doubleexp)]
     end 
     corr_calcium = mean([c[1] for c in correlation])
     corr_doubleexp = mean([c[2] for c in correlation])
@@ -111,8 +111,8 @@ function run_comparison(params_model::CaModel, input_rate::Real, params_post::Un
 
     # Apply smoothing and deconvolution
     if !isnothing(params_post)
-        dec_doubleexp, r_double = calcium_postprocess(signal_doubleexp, r_double, params_post)  
-        dec_mlspike, r_mlspike = calcium_postprocess(signal_mlspike, r_mlspike, params_post)
+        dec_doubleexp = calcium_postprocess(signal_doubleexp, r_double, params_post)
+        dec_mlspike = calcium_postprocess(signal_mlspike, r_mlspike, params_post)
     else
         dec_doubleexp, r_double = nothing, r_double
         dec_mlspike, r_mlspike = nothing, r_mlspike
@@ -232,7 +232,7 @@ See also [`evaluate_MLspike`](@ref), [`biophysical_calcium`](@ref).
 """
 function evaluate_deconvolution(spikes, deconvolution, t;  kwargs...)
     fr_true, _ = firing_rate(spikes, t, interpolate=false, τ=100ms)
-    return map(eachindex(deconvolution)) do i
+    return map(axes(deconvolution, 1)) do i
         cor(deconvolution[i, :], fr_true[i, :])
     end
 end

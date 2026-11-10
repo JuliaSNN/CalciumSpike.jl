@@ -169,6 +169,10 @@ function CalciumSpike.plot_spike_detection(original, results; neuron_index=1, kw
     fig
 end
 
+# rowsize!/colsize! act on a GridLayout, not on a Figure
+_layout(fig::Makie.Figure) = fig.layout
+_layout(layout) = layout
+
 function CalciumSpike.spatial_map_plot!(
     fig, activity_dict, ordered_keys, x_range, y_range;
     row_labels      = string.(ordered_keys),
@@ -201,7 +205,7 @@ function CalciumSpike.spatial_map_plot!(
             end
         end
         Label(fig[k, n_cols, Right()], row_labels[k], rotation = -pi / 2, padding = (25, 25, 0, 0))
-        rowsize!(fig, k, Fixed(50))
+        rowsize!(_layout(fig), k, Fixed(50))
     end
 
     if !isnothing(col_labels)
@@ -213,7 +217,7 @@ function CalciumSpike.spatial_map_plot!(
     Label(fig[1:n_keys, 0], y_axis_label, rotation = pi / 2, padding = (15, 15, 0, 0))
     !isnothing(row_group_label) &&
         Label(fig[1:n_keys, n_cols + 1], row_group_label, rotation = -pi / 2)
-    [colsize!(fig, f, Relative(1 / n_cols)) for f in 1:n_cols]
+    [colsize!(_layout(fig), f, Relative(1 / n_cols)) for f in 1:n_cols]
     !isnothing(folder) && !isnothing(filename) &&
         Makie.save(joinpath(folder, filename), fig)
     return fig

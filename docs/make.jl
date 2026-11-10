@@ -15,6 +15,7 @@ makedocs(
     sitename = "CalciumSpike.jl",
     authors  = "Alessio Quaresima",
     modules  = [CalciumSpike],
+    repo     = Remotes.GitHub("JuliaSNN", "CalciumSpike.jl"),
     doctest  = true,
     format   = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true",
                                edit_link = "main",

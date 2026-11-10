@@ -1,42 +1,40 @@
 """
     CalciumSpike
 
-Simulate calcium fluorescence traces from spike trains using the Deneux et al.
-2016 physiological forward model, and interface with the MATLAB MLspike toolbox
-for spike inference from observed fluorescence.
+Simulate calcium fluorescence traces from spike trains with the Deneux et al.
+2016 physiological forward model, deconvolve ΔF/F traces, and compare
+spike-inference approaches against ground truth.
 
-Core exports: [`CaModel`](@ref), [`calcium_trace`](@ref) and lower-level
-primitives [`bin_spikes`](@ref), [`calcium_dynamics`](@ref),
-[`baseline_drift`](@ref), [`fluorescence`](@ref).
+Times follow the SNNModels.jl convention: milliseconds, with rates in kHz. The
+unit constants `ms`, `s` and `Hz` can be imported with
+`using CalciumSpike: ms, s, Hz`.
 
-MATLAB-backed functions (`activate_MLSpike`, `spike_estimate`, …) are
-implemented in the `CalciumSpikeMATLABExt` package extension, loaded
-automatically when MATLAB.jl is also loaded. Makie plotting helpers are
-loaded on demand via `Requires`.
+Core exports: [`CaModel`](@ref), [`calcium_trace`](@ref),
+[`CaPostProcess`](@ref), [`delta_f_over_f`](@ref),
+[`calcium_postprocess`](@ref).
+
+MATLAB-backed functions (`activate_MLSpike`, `spike_estimate`, ...) live in
+the `CalciumSpikeMATLABExt` package extension and are available once
+MATLAB.jl is loaded. Makie plotting functions live in `CalciumSpikeMakieExt`
+and are available once Makie (or a Makie backend) is loaded.
 """
 module CalciumSpike
 
-    using Requires
+using Random
+using Statistics
+using ThreadTools
+import Interpolations as Itp
+using UnPack
 
-    using Random
-    using Statistics
-    using ThreadTools
-    using LoopVectorization
-    import Interpolations as Itp
-    using Parameters
-    using UnPack
+using SNNModels
+import SNNModels: ms, s, Hz
 
-    using SNNModels
-    @load_units
-
-    function __init__()
-        @require Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a" include("plots.jl")
-    end
-    include("Ca_model.jl")
-    include("post_processing.jl")
-    include("model_comparison.jl")
-    include("noise_correction.jl")
-    include("spatial_map.jl")
-    include("MLSpike_api.jl")
+include("Ca_model.jl")
+include("post_processing.jl")
+include("model_comparison.jl")
+include("noise_correction.jl")
+include("spatial_map.jl")
+include("MLSpike_api.jl")
+include("plots_api.jl")
 
 end # module CalciumSpike

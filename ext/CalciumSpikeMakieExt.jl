@@ -1,31 +1,15 @@
+module CalciumSpikeMakieExt
+
+using CalciumSpike
+using CalciumSpike: run_comparison, s, ms
 using Makie
-using UnPack
-"""
-    plot_comparison(params, input_rate, params_post=CaPostProcess()) -> Figure
+using SNNModels: firing_rate
+using Statistics: cor, mean, quantile
+using UnPack: @unpack
 
-Run the double-exponential vs. BioPhysical model forward-model comparison via
-`run_comparison` and produce a four-panel figure:
-
-1. ΔF/F overlay — double-exp vs. BioPhysical model traces (Pearson r in title)
-2. Deconvolved activity overlay — double-exp vs. BioPhysical model vs. ground truth
-3. Correlation matrix heatmap (3×3, NaN below diagonal)
-
-Saves the figure to `plots/comparison_doubleexp_mlspike.svg` alongside the
-module source tree and returns it.
-
-# Arguments
-- `params`: forward-model parameter struct passed to `run_comparison`
-- `input_rate`: ground-truth firing rate used to drive `run_comparison`
-- `params_post`: post-processing parameters for the deconvolution step
-  (default `CaPostProcess()`); `dec` fields are `nothing` if you pass `nothing`
-  here, which would break the deconvolved-activity panel below, so keep a
-  real `CaPostProcess` unless you customise the plotting to match
-
-See also [`plot_gCamp_and_deconvolution!`](@ref), [`plot_correlation_heatmaps`](@ref).
-"""
-function plot_comparison(params, input_rate, params_post=CaPostProcess())
+function CalciumSpike.plot_comparison(params, input_rate, params_post=CaPostProcess())
     res = run_comparison(params, input_rate, params_post)
-    Parameters.@unpack double_exp, gcamp, fr, spikes = res
+    @unpack double_exp, gcamp, fr, spikes = res
 
     fig = Figure(size=(900,800))
     exp_fig = fig[1, 1] = GridLayout()
@@ -34,7 +18,6 @@ function plot_comparison(params, input_rate, params_post=CaPostProcess())
     plot_gCamp_and_deconvolution!(exp_fig, double_exp.r, spikes, double_exp.signal, double_exp.dec, "DoubleExp")
     plot_gCamp_and_deconvolution!(Deneux_fig, gcamp.r, spikes, gcamp.signal, gcamp.dec, "BioPhysical model")
 
-    @show size(double_exp.signal), size(gcamp.signal)
     c = cor(double_exp.signal, gcamp.signal)
     ax = Axis(fig[3,1][1,1], xlabel="Time (s)", ylabel="ΔF/F (%)", title="Correlation : $(round(c, digits=2))")
     plt1 = lines!(ax, double_exp.r, double_exp.signal, color=:purple, label="simple (double exponential kernel)")
@@ -58,7 +41,6 @@ function plot_comparison(params, input_rate, params_post=CaPostProcess())
     axislegend(ax, position=:rt)
 
     conditions = [double_exp.dec, gcamp.dec, fr.signal]
-    @show size(conditions[1]), size(conditions[2]), size(conditions[3])
     z = zeros(3,3)
     z .= NaN
     for i in 1:3
@@ -70,34 +52,10 @@ function plot_comparison(params, input_rate, params_post=CaPostProcess())
     plt = heatmap!(ax, z, colorrange=(-1,1), colormap=:balance)
     Colorbar(sign_cor_plt[1,3], plt, label="Correlation", width=15)
     colsize!(sign_cor_plt, 2, 100)
-    fig
-
-    fig
+    return fig
 end
 
-"""
-    plot_correlation_heatmaps(x_data, y_data, corr_calcium, corr_doubleexp, corr_cross;
-                              x_label, y_label, subtitle, 
-                              x_scale=log10, y_scale=log10)
-
-Create a 3-panel heatmap figure showing correlations between three signal processing approaches.
-
-# Arguments
-- `x_data`: Vector of x-axis values (e.g., saturation g or noise σ)
-- `y_data`: Vector of y-axis values (e.g., firing rate or smoothing kernel)
-- `corr_calcium`: 2D matrix of correlations (ground truth vs. calcium model)
-- `corr_doubleexp`: 2D matrix of correlations (ground truth vs. double-exponential)
-- `corr_cross`: 2D matrix of cross-correlations (calcium vs. double-exp)
-- `x_label::String`: Label for x-axis
-- `y_label::String`: Label for y-axis
-- `subtitle::String`: Subtitle describing fixed parameters
-- `x_scale`: Scale function for x-axis (default: log10; use nothing for linear)
-- `y_scale`: Scale function for y-axis (default: log10; use nothing for linear)
-
-# Returns
-- `fig::Figure`: CairoMakie figure displaying all three heatmaps
-"""
-function plot_correlation_heatmaps(x_data, y_data, corr_calcium, corr_doubleexp, corr_cross;
+function CalciumSpike.plot_correlation_heatmaps(x_data, y_data, corr_calcium, corr_doubleexp, corr_cross;
                                    x_label::String, y_label::String, subtitle::String, 
                                    x_scale=log10, y_scale=log10)
     
@@ -122,33 +80,7 @@ function plot_correlation_heatmaps(x_data, y_data, corr_calcium, corr_doubleexp,
     return fig
 end
 
-
-"""
-    plot_gCamp_and_deconvolution!(layout, r, spikes, signal, dec_exp, title)
-
-Populate a Makie `GridLayout` with a three-axis overlay panel:
-- Bottom axis (left): deconvolved activity `dec_exp` vs. time `r`
-- Overlay axis (right): ΔF/F `signal` on a right-side y-axis
-- Spike raster axis: spike times as scatter markers at y = 0.1
-
-Axes share the same x range (`extrema(r)`); decorations are hidden on the
-raster and right axes to avoid clutter. A legend is placed in column 2 of
-`layout`.
-
-# Arguments
-- `layout`: target `GridLayout` (or figure position)
-- `r`: time axis vector (seconds)
-- `spikes`: spike-time vector (seconds)
-- `signal`: ΔF/F fluorescence trace
-- `dec_exp`: deconvolved activity trace
-- `title::String`: axis title
-
-# Returns
-- `signal`: the fluorescence trace (passthrough)
-
-See also [`plot_comparison`](@ref).
-"""
-function plot_gCamp_and_deconvolution!(layout, r, spikes, signal, dec_exp, title)
+function CalciumSpike.plot_gCamp_and_deconvolution!(layout, r, spikes, signal, dec_exp, title)
     ax = Axis(layout[1,1], xlabel="Time (s)", ylabel="Firing Rate (Hz)", title=title)
     right_ax = Axis(layout[1,1], xlabel="Time (s)", ylabel="ΔF/F (%)",  yaxisposition = :right)
     spikes_ax = Axis(layout[1,1])
@@ -166,20 +98,7 @@ function plot_gCamp_and_deconvolution!(layout, r, spikes, signal, dec_exp, title
     return signal
 end
 
-"""
-    plot_spike_raster!(ax, spikes, estimate=nothing) -> ax
-
-Draw spike times as arrows on `ax`. Native spikes are drawn in the default
-color; estimated spikes (if provided) are drawn in dark red at `y + 0.5`.
-
-# Arguments
-- `ax`: Makie `Axis`
-- `spikes`: ground-truth spike times (vector of vectors, one per neuron)
-- `estimate`: optional estimated spike times in the same format
-
-See also [`plot_spike_detection`](@ref).
-"""
-function plot_spike_raster!(ax, spikes, estimate=nothing)
+function CalciumSpike.plot_spike_raster!(ax, spikes, estimate=nothing)
     neurons = length(spikes)
     for n in eachindex(spikes)
         ss = spikes[n]
@@ -205,31 +124,11 @@ function plot_spike_raster!(ax, spikes, estimate=nothing)
     return ax
 end
 
-
-"""
-    plot_spike_detection(original, results; neuron_index=1, kwargs...) -> Figure
-
-Produce a four-panel diagnostic figure comparing MLSpike and deconvolution
-against ground truth for a single neuron:
-
-1. Raw fluorescence with MLSpike fit and estimated drift
-2. Spike raster (true vs. estimated)
-3. MLSpike estimated vs. true firing rate (zoomed, 50–80 s)
-4. Deconvolution vs. true firing rate (zoomed, 50–80 s)
-
-# Arguments
-- `original`: output from [`biophysical_calcium`](@ref) containing `fluo`, `spikes`, `t`
-- `results`: output from [`biophysical_calcium`](@ref) containing `gcamp.dec`, `gcamp.dec_corr`
-- `neuron_index=1`: which neuron to highlight in panels 1, 3, 4
-- `kwargs...`: forwarded to [`MLspike_estimate`](@ref)
-
-See also [`plot_comparison`](@ref), [`plot_spike_raster!`](@ref).
-"""
-function plot_spike_detection(original, results; neuron_index=1, kwargs...)
+function CalciumSpike.plot_spike_detection(original, results; neuron_index=1, kwargs...)
     @unpack fluo, spikes, t = original
     @unpack dec_corr, dec = results.gcamp
 
-    estimate = CalciumSpike.MLspike_estimate(fluo, kwargs...)
+    estimate = CalciumSpike.MLspike_estimate(fluo; kwargs...)
     fr_true, r = firing_rate(spikes, t, interpolate=false, τ=100ms)
     fr_est, _ = firing_rate(estimate.spikest, t, interpolate=false, τ=100ms)
     corr =  map(eachindex(estimate.spikest)) do i
@@ -270,4 +169,54 @@ function plot_spike_detection(original, results; neuron_index=1, kwargs...)
     fig
 end
 
-export plot_comparison, plot_correlation_heatmaps, plot_gCamp_and_deconvolution!, plot_spike_raster!, plot_spike_detection
+function CalciumSpike.spatial_map_plot!(
+    fig, activity_dict, ordered_keys, x_range, y_range;
+    row_labels      = string.(ordered_keys),
+    col_labels      = nothing,
+    x_axis_label    = "x",
+    y_axis_label    = "y",
+    row_group_label = nothing,
+    last_row_xticks = nothing,
+    colormap        = :balance,
+    folder          = nothing,
+    filename        = nothing,
+    kwargs...,
+)
+    levels = range(-1, 1, 16)
+    n_keys = length(ordered_keys)
+    n_cols = size(activity_dict[ordered_keys[1]], 3)
+
+    for (k, key) in enumerate(ordered_keys)
+        result = activity_dict[key]
+        for n in 1:n_cols
+            ax = Axis(fig[k, n]; xlabel = "", ylabel = "")
+            r  = result[:, :, n]
+            contourf!(ax, x_range, y_range, r; levels, colormap)
+            if k == n_keys
+                !isnothing(last_row_xticks) && (ax.xticks = last_row_xticks)
+                hideydecorations!(ax)
+            else
+                hidexdecorations!(ax)
+                hideydecorations!(ax)
+            end
+        end
+        Label(fig[k, n_cols, Right()], row_labels[k], rotation = -pi / 2, padding = (25, 25, 0, 0))
+        rowsize!(fig, k, Fixed(50))
+    end
+
+    if !isnothing(col_labels)
+        for (n, lbl) in enumerate(col_labels)
+            Label(fig[0, n], lbl, padding = (0, 0, 15, 20))
+        end
+    end
+    Label(fig[n_keys+1, 1:n_cols], x_axis_label, padding = (0, 0, 15, 15))
+    Label(fig[1:n_keys, 0], y_axis_label, rotation = pi / 2, padding = (15, 15, 0, 0))
+    !isnothing(row_group_label) &&
+        Label(fig[1:n_keys, n_cols + 1], row_group_label, rotation = -pi / 2)
+    [colsize!(fig, f, Relative(1 / n_cols)) for f in 1:n_cols]
+    !isnothing(folder) && !isnothing(filename) &&
+        Makie.save(joinpath(folder, filename), fig)
+    return fig
+end
+
+end # module CalciumSpikeMakieExt

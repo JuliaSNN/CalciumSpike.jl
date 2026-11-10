@@ -3,10 +3,9 @@ module CalciumSpikeMATLABExt
 using CalciumSpike
 using MATLAB
 using SNNModels
-using Logging
 using Statistics: cor
 
-@load_units
+using CalciumSpike: ms
 
 function CalciumSpike.activate_MLSpike(path = joinpath(pkgdir(CalciumSpike), "src", "lib"))
     @info "Activating MLSpike..."
@@ -122,8 +121,6 @@ function CalciumSpike.MLSpike_params(; saturation = 0.1, dt = 0.02, drift_parame
     $pcal = pcal;
     """
     return pcal
-    new_p = Dict{String, Any}(kwargs)
-    return (;pcal..., new_p...)
 end
 
 function CalciumSpike.autocalibration(calcium; dt = 0.02, amin = 0.04, amax = 0.1, taumin = 0.4, taumax = 1.6, saturation=0.1, σmin = 0.005, σmax = 0.05)
@@ -219,8 +216,8 @@ function CalciumSpike.MLspike_estimate(calcium; dt=0.02, saturation=0.1, drift_p
 end
 
 function CalciumSpike.evaluate_MLspike(synthetic_calcium, spikes, t; kwargs...)
-    with_logger(ConsoleLogger(stderr, Logging.Error)) do
-        estimate = CalciumSpike.MLspike_estimate(synthetic_calcium, kwargs...)
+    Base.CoreLogging.with_logger(Base.CoreLogging.SimpleLogger(stderr, Base.CoreLogging.Error)) do
+        estimate = CalciumSpike.MLspike_estimate(synthetic_calcium; kwargs...)
         fr_true, _ = firing_rate(spikes, t, interpolate=false, τ=100ms)
         fr_est, _ = firing_rate(estimate.spikest, t, interpolate=false, τ=100ms)
         return map(eachindex(estimate.spikest)) do i

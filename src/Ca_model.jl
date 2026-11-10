@@ -195,6 +195,9 @@ introduces sigmoidal cooperativity and history dependence (the operating
 point sits on the rising limb so accumulated calcium amplifies subsequent
 ΔF; see Demas et al. 2021). Setting `τr > 0` adds an indicator-binding
 rise time, low-pass filtering `f(c)` with time constant `τr`.
+
+The measurement noise draws `length(c)` normal numbers from `rng`, also when
+`σ = 0`.
 """
 function fluorescence(c::AbstractVector, B::AbstractVector, params::CaModel; rng::AbstractRNG=Random.default_rng())
     @unpack A, σ = params

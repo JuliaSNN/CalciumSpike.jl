@@ -13,6 +13,7 @@ end
     run_testfile("postprocessing.jl")
     run_testfile("noise_correction.jl")
     run_testfile("comparison.jl")
+    run_testfile("spatial_map.jl")
     run_testfile("makie_ext.jl")
     run_testfile("doc_examples.jl")
     run_testfile("quality.jl")

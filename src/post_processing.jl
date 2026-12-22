@@ -1,4 +1,12 @@
 
+# Step (ms) of a regularly sampled time axis, as the mean step over the whole axis in Float64.
+# The difference of the first two samples is not used: in a Float32 axis far from 0 the two samples
+# are rounded to the spacing of Float32 at that time (0.25 ms at 2100 s, 8 ms at 24 h).
+function _sample_step(t::AbstractVector{<:Real})
+    length(t) >= 2 || throw(ArgumentError("a time axis needs at least two samples, got $(length(t))"))
+    return (Float64(t[end]) - Float64(t[1])) / (length(t) - 1)
+end
+
 """
     CaPostProcess
 
@@ -46,7 +54,7 @@ This matches Sophie's MATLAB pipeline (fn_filt → prctile).
 See also [`calcium_postprocess`](@ref).
 """
 function delta_f_over_f(t::T, F::Vector{R}; baseline_window=3000f0, q=0.20f0) where {T<:AbstractVector, R<:Real}
-    dt = t[2] - t[1]
+    dt = _sample_step(t)
     w  = max(1, round(Int, baseline_window / dt))
     baseline = [median(@view F[max(1, i - w + 1):i]) for i in eachindex(F)]
     F0 = quantile(Float64.(baseline), Float64(q))
@@ -79,7 +87,7 @@ afterwards if needed.
 
 See also [`calcium_postprocess`](@ref), [`gaussian_smooth`](@ref).
 """
-function deconvolve_df_f(F::T, frame_rate::R, τ::R, A::R=0.2) where {T<:AbstractVector, R<:Real}
+function deconvolve_df_f(F::T, frame_rate::Real, τ::Real, A::Real=0.2) where {T<:AbstractVector}
       dt = 1.0 / frame_rate                                            
       dF = vcat(diff(F), 0.0) 
       r = @. (dF / dt + F / τ) / A
@@ -94,7 +102,7 @@ Deconvolve and smooth a ΔF/F trace in one step:
 1. [`deconvolve_df_f`](@ref) with decay `τ` and amplitude `A`
 2. [`gaussian_smooth`](@ref) with kernel width `σ`
 
-The time axis `r` is regularized to a uniform step before processing.
+The time axis `r` is regularized to a uniform step (its mean step, in `Float64`) before processing.
 
 # Arguments
 - `signal`: ΔF/F trace
@@ -111,8 +119,8 @@ The time axis `r` is regularized to a uniform step before processing.
 See also [`deconvolve_df_f`](@ref), [`gaussian_smooth`](@ref).
 """
 function calcium_postprocess(fluo::Vector{R}, r::T, params::CaPostProcess) where {T<:AbstractVector,R<:Real}
-    δT = r[2] - r[1]
-    r = r[1]:δT:r[end]
+    δT = _sample_step(r)
+    r = range(Float64(r[1]); step = δT, length = length(r))
     dec_exp = deconvolve_df_f(fluo, 1/δT, params.τ, params.A)
     dec_exp = gaussian_smooth(r, dec_exp, params.σsmooth; skewed=params.skewed)
     return dec_exp

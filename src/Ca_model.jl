@@ -241,9 +241,10 @@ function fluorescence(c::T, B::T, params::CaModel; rng=Random.GLOBAL_RNG) where 
 end
 
 """
-    calcium_trace(spiketimes::Vector{Float32}, sampling_rate::Real, interval; params=Ca_params, rng=Random.GLOBAL_RNG)
+    calcium_trace(spiketimes::AbstractVector{<:Real}, sampling_rate::Real, interval; params=Ca_params, rng=Random.GLOBAL_RNG)
 
-Simulate a fluorescence trace from a spike train using the Deneux et al.
+Simulate a fluorescence trace from a spike train (spike times in ms, `Float32` or `Float64`;
+beyond 2^20 ms (17 min) only `Float64` times keep a resolution finer than 0.1 ms) using the Deneux et al.
 2016 forward model (eq. 17). `interval = (t0, t1)` in seconds,
 `sampling_rate` in Hz. `params` is a [`CaModel`](@ref) instance.
 
@@ -258,7 +259,7 @@ Pipeline:
 Returns a NamedTuple `(t, F, c, B)` with the time axis, fluorescence
 trace, normalized calcium, and baseline.
 """
-function calcium_trace(spiketimes::Vector{Float32}, sampling_rate::Real, interval;
+function calcium_trace(spiketimes::AbstractVector{<:Real}, sampling_rate::Real, interval;
                       params = Ca_params, rng = Random.GLOBAL_RNG)
     dt = 1ms  ## dt for biophysical Calcium dynamics, finer than the output sampling rate to avoid aliasing
     binned = bin_spikes(spiketimes, dt, interval)
@@ -273,9 +274,9 @@ function calcium_trace(spiketimes::Vector{Float32}, sampling_rate::Real, interva
 end
 
 """
-    calcium_trace(spiketimes::Vector{Vector{Float32}}, sampling_rate::Real, interval; params=Ca_params, rng=Random.GLOBAL_RNG)
+    calcium_trace(spiketimes::AbstractVector{<:AbstractVector{<:Real}}, sampling_rate::Real, interval; params=Ca_params, rng=Random.GLOBAL_RNG)
 
-    Simulate a fluorescence trace from a vector of spike trains using the Deneux et al.
+    Simulate a fluorescence trace from a vector of spike trains (`Float32` or `Float64` ms) using the Deneux et al.
     2016 forward model (eq. 17). `interval = (t0, t1)` in seconds, `sampling_rate` in Hz.
 `params` is a [`CaModel`](@ref) instance.
 
@@ -289,7 +290,7 @@ Pipeline:
 
 Returns a tuple of vectors `(Fs, t)` with the fluorescence traces and time axis.
 """
-function calcium_trace(spiketimes::Vector{Vector{Float32}}, sampling_rate::Real, interval;
+function calcium_trace(spiketimes::AbstractVector{<:AbstractVector{<:Real}}, sampling_rate::Real, interval;
         params = Ca_params, rng = Random.GLOBAL_RNG)
     dt = 1ms  ## dt for biophysical Calcium dynamics, finer than the output sampling rate to avoid aliasing
     t = 0:dt:interval[end]

@@ -10,6 +10,7 @@ end
 @testset "CalciumSpike" begin
     run_testfile("forward_model.jl")
     run_testfile("seed.jl")
+    run_testfile("time_handling.jl")
     run_testfile("postprocessing.jl")
     run_testfile("noise_correction.jl")
     run_testfile("comparison.jl")

@@ -1,12 +1,38 @@
 # CalciumSpike changelog
 
-## 0.1.0
+## 0.2.0
 
-First registered release. The version numbers 1.0.0 and 1.1.0 below were used
-in the repository before registration and were never registered in the General
-registry; the registered series starts at 0.1.0.
+All changes since 0.1.0 (commit ee5ce9c, the version used before this release;
+its `Project.toml` said 1.1.0).
 
-Changes with respect to the unregistered 1.1.0:
+### Changes of results
+
+- `baseline_drift` returned white noise around `F0` instead of a Brownian
+  baseline (a vectorised loop over a sequential recurrence). Traces with
+  `η > 0` change; traces with `η = 0` are unchanged bit for bit.
+- `calcium_postprocess` and `delta_f_over_f` read the sampling step of the time
+  axis as its mean step, in `Float64`, not as the difference of the first two
+  samples. In a `Float32` axis far from 0 those two samples are rounded to the
+  spacing of `Float32` there (0.25 ms at 2100 s, 8 ms at 24 h): at 24 h the
+  step read was 16 ms instead of 20 ms and the deconvolution used a frame rate
+  25 % wrong. Axes near 0 give the same values as before.
+
+### Other changes
+
+- `calcium_trace` accepts spike times and intervals of any real type
+  (`Float32`, `Float64`, integers, and vectors of these); `Float64` times are
+  binned exactly at 600 s, 2100 s and 24 h. `Float32` times are rounded to the
+  spacing of `Float32` at their time, which moves spikes into the neighbouring
+  1 ms bin (2 % of the spikes at 600 s, 4 % at 2100 s, 88 % at 24 h).
+- `deconvolve_df_f(F, frame_rate, τ, A)` accepts a frame rate, `τ` and `A` of
+  different real types and converts them to the floating-point type of `F`.
+- `calcium_trace(spikes, sampling_rate, interval)` without `params` works: the
+  default is `CaModel()` (the former default `Ca_params` was undefined).
+- SNNModels compat `2.6.3` (from `1.7.2, 2`), the latest version of SNNModels;
+  the CI matrix tests Julia 1.12 and the latest release against SNNModels 2.6.3
+  and the latest 2.x.
+- Tests of the time handling at 0 s, 600 s, 2100 s and 24 h
+  (`test/time_handling.jl`).
 
 - `calcium_trace` accepts spike times of any real type (`Vector{Float64}`,
   `Vector{Float32}`, integers, and vectors of these), defaults to
@@ -17,9 +43,6 @@ Changes with respect to the unregistered 1.1.0:
   them to the floating-point type of `F`; `calcium_postprocess` and
   `delta_f_over_f` accept any real vectors. The path `calcium_trace` →
   `delta_f_over_f` → `calcium_postprocess` works with Float32 and Float64 data.
-- Bug fix, changes results when `η > 0`: `baseline_drift` returned white noise
-  around `F0` instead of a Brownian baseline (a vectorised loop over a
-  sequential recurrence). Traces with `η = 0` are unchanged, bit for bit.
 - Bug fixes: `bin_spikes` out-of-bounds write when `(t1 - t0) / dt` is not an
   integer; `ca_fr_correlation` (wrong keyword, undefined name, mismatched
   sampling grids), `run_comparison` (destructured the vector returned by
@@ -33,13 +56,16 @@ Changes with respect to the unregistered 1.1.0:
   Logging are no longer dependencies.
 - Documented units: times in ms and rates in kHz (SNNModels.jl convention);
   `ms`, `s` and `Hz` can be imported from CalciumSpike.
-- SNNModels compat `1.8.1, 2` (the lower bound was 1.7.2, which lacks the
-  `gaussian_smooth` method used here).
 - Test suite covering the public API, the code blocks of the README and of the
   documentation, Aqua.jl and JET.jl; CI with coverage; documentation deployed
   to https://juliasnn.github.io/CalciumSpike.jl.
 
-## 1.1.0 (unregistered)
+## 0.1.0
+
+State of commit ee5ce9c (tag `v0.1.0`), before the changes listed above; its
+`Project.toml` said 1.1.0. It contains the entries 1.1.0 and 1.0.0 below.
+
+## 1.1.0
 
 New opt-in feature; no change for code that does not use it.
 
@@ -58,6 +84,6 @@ New opt-in feature; no change for code that does not use it.
 - First test suite (`test/runtests.jl`) covering the seed behaviour; GitHub Actions CI testing against SNNModels 1.9
   and 2; TagBot workflow.
 
-## 1.0.0 (unregistered)
+## 1.0.0
 
 Initial version.

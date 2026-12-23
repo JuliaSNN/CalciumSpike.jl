@@ -1,4 +1,12 @@
 
+# Step (ms) of a regularly sampled time axis, as the mean step over the whole axis in Float64.
+# The difference of the first two samples is not used: in a Float32 axis far from 0 the two samples
+# are rounded to the spacing of Float32 at that time (0.25 ms at 2100 s, 8 ms at 24 h).
+function _sample_step(t::AbstractVector{<:Real})
+    length(t) >= 2 || throw(ArgumentError("a time axis needs at least two samples, got $(length(t))"))
+    return (Float64(t[end]) - Float64(t[1])) / (length(t) - 1)
+end
+
 """
     CaPostProcess
 
@@ -45,7 +53,7 @@ This matches the MATLAB pipeline in `scripts/GCaMP6s/CalciumImagingPipeline_Deco
 (`fn_filt` running median, then `prctile`).
 
 # Arguments
-- `t`: time axis in ms
+- `t`: time axis in ms; its step is read as the mean step of the whole axis, in `Float64`
 - `F`: raw fluorescence vector, same length as `t`
 - `baseline_window`: running-median window in ms (default 3000 ms = 3 s)
 - `q`: quantile for F0 estimate (default 0.20 = 20th percentile)
@@ -56,7 +64,7 @@ This matches the MATLAB pipeline in `scripts/GCaMP6s/CalciumImagingPipeline_Deco
 See also [`calcium_postprocess`](@ref).
 """
 function delta_f_over_f(t::AbstractVector, F::AbstractVector{<:Real}; baseline_window=3000f0, q=0.20f0)
-    dt = t[2] - t[1]
+    dt = _sample_step(t)
     w  = max(1, round(Int, baseline_window / dt))
     baseline = [median(@view F[max(1, i - w + 1):i]) for i in eachindex(F)]
     F0 = quantile(Float64.(baseline), Float64(q))
@@ -108,7 +116,8 @@ end
     calcium_postprocess(signals::AbstractVector{<:AbstractVector}, r, params::CaPostProcess) -> Vector{Vector}
 
 Deconvolve and smooth a ΔF/F trace in one step:
-1. [`deconvolve_df_f`](@ref) with `params.τ` and `params.A`, frame rate `1 / (r[2] - r[1])`
+1. [`deconvolve_df_f`](@ref) with `params.τ` and `params.A`, frame rate `1 / δT`, where `δT` is the mean step of `r`
+   (`(r[end] - r[1]) / (length(r) - 1)`, in `Float64`)
 2. `gaussian_smooth` (SNNModels.jl) with width `params.σsmooth` and shape `params.skewed`
 
 # Arguments
@@ -123,8 +132,8 @@ Deconvolve and smooth a ΔF/F trace in one step:
 See also [`deconvolve_df_f`](@ref), `gaussian_smooth` (SNNModels.jl).
 """
 function calcium_postprocess(fluo::AbstractVector{<:Real}, r::AbstractVector, params::CaPostProcess)
-    δT = r[2] - r[1]
-    r = r[1]:δT:r[end]
+    δT = _sample_step(r)
+    r = range(Float64(r[1]); step = δT, length = length(r))
     dec_exp = deconvolve_df_f(fluo, 1/δT, params.τ, params.A)
     dec_exp = gaussian_smooth(r, dec_exp, params.σsmooth; skewed=params.skewed)
     return dec_exp

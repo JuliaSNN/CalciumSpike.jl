@@ -14,6 +14,7 @@ using CalciumSpike: ms, s, Hz
     end
 
     @testset "run_comparison" begin
+        Random.seed!(1)                              # the Poisson input and the noise are random; seed 1 gives a typical correlation (0.80, threshold 0.5)
         res = run_comparison(pm, 10Hz, pp; sim_time = 5s)
         @test keys(res) == (:double_exp, :gcamp, :fr, :spikes)
         n = length(res.gcamp.signal)

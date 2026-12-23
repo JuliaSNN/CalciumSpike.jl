@@ -56,21 +56,29 @@ and noise default to zero.
     dt::Float32 = 1ms
 end
 
+# Decimal value of a time step as a Float64: `0.1f0` is the number 0.1, not 0.10000000149...
+_decimal_step(dt::Float32) = parse(Float64, string(dt))
+_decimal_step(dt::Real) = Float64(dt)
+
 """
     bin_spikes(spiketimes, dt, interval) -> Vector{Int}
 
 Discretize a spike train onto a regular time grid of step `dt` over
-`interval = (t0, t1)`. Returns per-bin spike counts. Spikes outside the
+`interval = (t0, t1)`; `dt` is read as its decimal value (`0.1f0` is 0.1) and the binning
+is done in `Float64`. Returns per-bin spike counts. Spikes outside the
 interval are ignored. Implements the Dirac-sum input `s(t) = Σᵢ δ(t - tᵢ)`
 integrated over each bin.
 """
 function bin_spikes(spiketimes::AbstractVector, dt::Real, interval)
-    t0, t1 = interval[1], interval[end]
-    n = Int(round((t1 - t0) / dt))
+    # all arithmetic in Float64, with the step read as its decimal value: far from 0 a Float32
+    # step such as 0.1f0 (0.100000001...) would shift the bins by whole bins (13 at 24 h)
+    step = _decimal_step(dt)
+    t0, t1 = Float64(interval[1]), Float64(interval[end])
+    n = Int(round((t1 - t0) / step))
     counts = zeros(Int, n)
     @inbounds for ts in spiketimes
         (ts < t0 || ts >= t1) && continue
-        k = Int(floor((ts - t0) / dt)) + 1
+        k = Int(floor((Float64(ts) - t0) / step)) + 1
         k > n && continue   # last partial bin when (t1 - t0) / dt is not an integer
         counts[k] += 1
     end

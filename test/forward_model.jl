@@ -15,6 +15,14 @@ using CalciumSpike: ms, s, Hz
         @test sum(bin_spikes([10.3], 1.0, (0.0, 10.4))) == 0
         @test bin_spikes(Float32[1.5], 1, (1, 3)) == [1, 0]
         @test bin_spikes(Float64[], 1.0, (0.0, 5.0)) == zeros(Int, 5)
+        # a Float32 step is read as its decimal value: dt = 0.1f0 is exact at 24 h (spikes at 0.1 ms multiples + 0.03)
+        for off in (0.0, 2.1e6, 8.64e7)
+            ks = [0, 1, 7, 99, 1234, 5000, 9999]
+            spikes = off .+ 0.1 .* ks .+ 0.03
+            expected = zeros(Int, 10_000); expected[ks .+ 1] .= 1
+            @test bin_spikes(spikes, 0.1f0, (off, off + 1000.0)) == expected
+            @test bin_spikes(spikes, 0.1, (off, off + 1000.0)) == expected
+        end
     end
 
     @testset "calcium_dynamics" begin

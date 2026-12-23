@@ -15,9 +15,12 @@ simulations and can compare the result with the MLspike MATLAB toolbox.
 
 ## Installation
 
+The package is not registered in the General registry yet. Install it from
+GitHub:
+
 ```julia norun
 using Pkg
-Pkg.add("CalciumSpike")
+Pkg.add(url = "https://github.com/JuliaSNN/CalciumSpike.jl", rev = "v0.2.0")
 ```
 
 ## Example
@@ -55,5 +58,5 @@ and some need MATLAB or extra packages.
 ## Development with AI assistance
 
 Parts of this package (code, tests and documentation) were developed with the
-assistance of an AI coding tool (Claude, Anthropic). All code and this README
-were reviewed by the author, who is responsible for the content.
+assistance of an AI coding tool (Claude, Anthropic). The author's review of all code and of this README
+comes before the package is registered; the author is responsible for the content.

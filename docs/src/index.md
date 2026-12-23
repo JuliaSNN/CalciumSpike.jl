@@ -25,9 +25,12 @@ MLspike toolbox allows a direct comparison of the two approaches.
 
 ## Installation
 
+The package is not registered in the General registry yet. Install it from
+GitHub:
+
 ```julia norun
 using Pkg
-Pkg.add("CalciumSpike")
+Pkg.add(url = "https://github.com/JuliaSNN/CalciumSpike.jl", rev = "v0.2.0")
 ```
 
 ## Units

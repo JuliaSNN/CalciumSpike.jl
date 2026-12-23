@@ -26,6 +26,8 @@ its `Project.toml` said 1.1.0).
   1 ms bin (2 % of the spikes at 600 s, 4 % at 2100 s, 88 % at 24 h).
 - `deconvolve_df_f(F, frame_rate, τ, A)` accepts a frame rate, `τ` and `A` of
   different real types and converts them to the floating-point type of `F`.
+- `bin_spikes` reads the step `dt` as its decimal value in `Float64` (`0.1f0` is 0.1) and bins in `Float64`;
+  with a `Float32` step such as 0.1 ms the bins shifted by up to 13 bins at 24 h. Results for `dt = 1 ms` are unchanged.
 - `calcium_trace(spikes, sampling_rate, interval)` without `params` works: the
   default is `CaModel()` (the former default `Ca_params` was undefined).
 - SNNModels compat `2.6.3` (from `1.7.2, 2`), the latest version of SNNModels;

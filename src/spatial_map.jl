@@ -1,5 +1,9 @@
-# ── Generic helpers ───────────────────────────────────────────────────────────
+"""
+    neuron_coords(points, neurons) -> (xs, ys)
 
+Return the x and y coordinates of `neurons` from `points`, given either as a
+matrix with x, y columns or as a vector of `(x, y)` tuples.
+"""
 function neuron_coords(points, neurons)
     if isa(points, Matrix)
         points[neurons, 1], points[neurons, 2]
@@ -9,16 +13,20 @@ function neuron_coords(points, neurons)
 end
 
 """
-    compute_spatial_map(activity, time_indices, neurons, points, recordings; kwargs...)
+    compute_spatial_map(; activity, baseline_activity, entries, time_indices, neurons, points, kwargs...)
+        -> Dict{Symbol, Array{Float32, 3}}
 
-Compute spatial activity maps for given neuron activity matrix and time intervals.
+Compute z-scored spatial activity maps (via `SNNModels.spatial_activity`) for
+groups of recordings, relative to their mean across groups.
 
-# Arguments
-- `activity`: neurons × time matrix
-- `intervals`: vector of `(t_start, t_end)` pairs (ms)
+# Keyword arguments
+- `activity`: indexable collection of neurons × time matrices (one per recording key)
+- `baseline_activity`: neurons × time matrix used for the z-score mean and std
+- `entries`: `Dict` mapping a group name (`Symbol`) to the recording keys averaged in that group
+- `time_indices`: time windows passed to `SNNModels.spatial_activity` as `T`
 - `neurons`: indices into `points`
-- `points`: spatial positions (Matrix or Vector of tuples)
-- `recordings`: used to convert ms intervals to time indices
+- `points`: spatial positions (`Matrix` with x, y columns or vector of tuples)
+- `kwargs...`: forwarded to `SNNModels.spatial_activity`
 """
 function compute_spatial_map(;activity, baseline_activity, entries, time_indices, neurons, points, kwargs...)
     results = Dict{Symbol, Array{Float32, 3}}()
@@ -46,66 +54,4 @@ function compute_spatial_map(;activity, baseline_activity, entries, time_indices
     return results
 end
 
-"""
-    spatial_map_plot!(fig, activity_dict, ordered_keys, x_range, y_range; kwargs...)
-
-Generic contourf grid: rows = `ordered_keys`, cols = time windows in each activity array.
-
-# Keyword arguments
-- `row_labels`: label per row (default: `string.(ordered_keys)`)
-- `col_labels`: header label per column at row 0 (optional)
-- `x_axis_label`, `y_axis_label`, `row_group_label`: axis labels
-- `last_row_xticks`: xticks tuple applied to last row axes only (optional)
-- `folder`, `filename`: both required to save
-"""
-function spatial_map_plot!(
-    fig, activity_dict, ordered_keys, x_range, y_range;
-    row_labels      = string.(ordered_keys),
-    col_labels      = nothing,
-    x_axis_label    = "x",
-    y_axis_label    = "y",
-    row_group_label = nothing,
-    last_row_xticks = nothing,
-    colormap        = :balance,
-    folder          = nothing,
-    filename        = nothing,
-    kwargs...,
-)
-    levels = range(-1, 1, 16)
-    n_keys = length(ordered_keys)
-    n_cols = size(activity_dict[ordered_keys[1]], 3)
-
-    for (k, key) in enumerate(ordered_keys)
-        result = activity_dict[key]
-        for n in 1:n_cols
-            ax = Axis(fig[k, n]; xlabel = "", ylabel = "")
-            r  = result[:, :, n]
-            contourf!(ax, x_range, y_range, r; levels, colormap)
-            if k == n_keys
-                !isnothing(last_row_xticks) && (ax.xticks = last_row_xticks)
-                hideydecorations!(ax)
-            else
-                hidexdecorations!(ax)
-                hideydecorations!(ax)
-            end
-        end
-        Label(fig[k, n_cols, Right()], row_labels[k], rotation = -pi / 2, padding = (25, 25, 0, 0))
-        rowsize!(fig, k, Fixed(50))
-    end
-
-    if !isnothing(col_labels)
-        for (n, lbl) in enumerate(col_labels)
-            Label(fig[0, n], lbl, padding = (0, 0, 15, 20))
-        end
-    end
-    Label(fig[n_keys+1, 1:n_cols], x_axis_label, padding = (0, 0, 15, 15))
-    Label(fig[1:n_keys, 0], y_axis_label, rotation = pi / 2, padding = (15, 15, 0, 0))
-    !isnothing(row_group_label) &&
-        Label(fig[1:n_keys, n_cols + 1], row_group_label, rotation = -pi / 2)
-    [colsize!(fig, f, Relative(1 / n_cols)) for f in 1:n_cols]
-    !isnothing(folder) && !isnothing(filename) &&
-        savefig(fig, joinpath(folder, filename))
-    return fig
-end
-
-export compute_spatial_map, spatial_map_plot!, neuron_coords
+export compute_spatial_map, neuron_coords

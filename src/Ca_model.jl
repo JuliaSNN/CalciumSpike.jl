@@ -1,82 +1,48 @@
-"""
-    Ca_model
-
-Forward model of calcium fluorescence from spike trains, following the
-exact physiological model of Deneux et al. 2016 (equation 17), as used by
-MLspike.
-
-Reference:
-    Deneux, T., Kaszas, A., Szalay, G., Katona, G., Lakner, T., Grinvald, A.,
-    Rózsa, B., & Vanzetta, I. (2016). Accurate spike estimation from noisy
-    calcium signals for ultrafast three-dimensional imaging of large
-    neuronal populations in vivo. *Nature Communications*, 7, 12190.
-    doi:10.1038/ncomms12190
-
-Model equations (Deneux et al. 2016, eq. 17):
-
-    dc/dt = -c(t) / τ + s(t)
-    dp/dt = (1/τr) * ( ((c0+c)^n - c0^n) / (1 + g*((c0+c)^n - c0^n)) - p )
-    dB/dt = ζ dW(t)
-    F(t)  = B(t) * (1 + A * p(t)) + σ ε(t)
-
-where `c` is normalized intracellular calcium (c = 0 at rest, c = 1 after a
-single AP), `p` is the fraction of indicator bound to calcium (a filtered,
-Hill-transformed version of the calcium increment), `B` is the drifting
-baseline (Brownian), and `F` the measured fluorescence. The parameter `c0`
-is the resting calcium offset (normalized units) and `n` is the Hill
-cooperativity coefficient. Setting `n = 1` and `c0 = 0` and `τr = 0`
-recovers the original Michaelis-Menten linear limit
-`F = B * (1 + A * c / (1 + g*c)) + σε`. Setting `n > 1` and `c0 > 0`
-produces history-dependent fluorescence: early spikes (low baseline
-calcium) fall on the shallow left limb of the sigmoid, while accumulated
-calcium shifts into the steep central region, amplifying later spikes.
-"""
-
+# Forward model of calcium fluorescence from spike trains, following the
+# physiological model of Deneux et al. 2016 (eq. 17), as used by MLspike:
+#
+#     dc/dt = -c(t) / τ + s(t)
+#     dp/dt = (1/τr) * ( ((c0+c)^n - c0^n) / (1 + g*((c0+c)^n - c0^n)) - p )
+#     dB/dt = η dW(t)
+#     F(t)  = B(t) * (1 + A * p(t)) + σ ε(t)
+#
+# Deneux, T., Kaszas, A., Szalay, G., Katona, G., Lakner, T., Grinvald, A.,
+# Rózsa, B., & Vanzetta, I. (2016). Nature Communications, 7, 12190.
+# doi:10.1038/ncomms12190
 
 """
-    Ca_params
+    CaModel(; τ, τr, A, g, F0, η, σ, n, c0, dt)
 
-Default parameters for the Deneux et al. 2016 calcium forward model, set
-to the population mean reported for the synthetic indicator OGB-1 in rat
-barrel cortex in vivo (Deneux et al. 2016, autocalibration section, n=24
-neurons): `τ = 0.81 ± 0.40 s`, `A = 5.2 ± 1.6 %`.
+Parameters of the Deneux et al. 2016 calcium forward model (eq. 17):
 
-The saturation `g`, drift `η` and measurement noise `σ` are not given as
-population values in the paper — they are either fit per cell by
-autocalibration, or set to zero for linear-limit simulations. Zero is used
-here as the neutral default.
+    dc/dt = -c(t)/τ + s(t)
+    dp/dt = (1/τr) * (f(c) - p),   f(c) = ((c0+c)^n - c0^n) / (1 + g*((c0+c)^n - c0^n))
+    dB    = η dW(t)
+    F(t)  = B(t) * (1 + A*p(t)) + σ ε(t)
 
-Fields:
-- `τ`  : calcium decay time constant (seconds). `τ = (1 + k_S + k_B) / g_e`.
-         Paper OGB mean: 0.81 s.
-- `τr`: indicator binding time constant (Deneux `t_on`, seconds). Sets
-         the rise time of the bound-indicator fraction `p` toward its
-         instantaneous Hill target `f(c)`. `τr = 0` collapses `p` to
-         `f(c)` evaluated pointwise (instantaneous binding, no ODE);
-         this is the default and recovers the original Deneux limit when
-         combined with `n = 1, c0 = 0`.
-- `A`  : relative fluorescence increase per single spike (ΔF/F₀).
-         Paper OGB mean: 0.052.
-- `g`  : saturation parameter, `g = Δ[Ca]_T / ([Ca]_0 + K_d)`. Inverse of
-         the spike count at half dye saturation. `g = 0` disables saturation
-         (linear convolution limit).
-- `F0` : resting-state baseline fluorescence. Arbitrary units; `1.0` gives
-         `F` directly as a ΔF/F-ready ratio.
-- `η`  : baseline Brownian drift amplitude. `η = 0` gives a flat baseline.
-- `σ`  : white measurement-noise standard deviation.
-- `n`  : Hill cooperativity coefficient for the fluorescence-calcium sigmoid.
-         `n = 1` recovers Michaelis-Menten (no cooperativity, current default).
-         `n > 1` (typical GCaMP: 2–3) produces a sigmoidal F-Ca curve with
-         history-dependent spike reporting: early spikes on the shallow left
-         limb produce less ΔF than later spikes in the steep central region.
-- `c0` : resting calcium offset in normalized units (same scale as `c`).
-         Sets where on the sigmoid curve the indicator sits at rest.
-         `c0 = 0` means resting at the foot of the curve (no history effect).
-         Increasing `c0` shifts the operating point rightward into the steep
-         region. `n = 1, c0 = 0, τr = 0` exactly recovers the original model.
+`c` is normalized calcium (0 at rest, +1 per spike), `p` the indicator-bound
+fraction, `B` the drifting baseline and `F` the measured fluorescence. With
+`n = 1`, `c0 = 0`, `τr = 0` the model reduces to the original saturating form
+`F = B * (1 + A*c/(1 + g*c)) + σε`.
+
+Times are in ms (SNNModels.jl units). Defaults follow the OGB-1 population
+means of Deneux et al. 2016 (`τ = 0.81 s`, `A = 0.052`); saturation, drift
+and noise default to zero.
+
+# Fields
+- `τ = 0.81s`: calcium decay time constant.
+- `τr = 0`: indicator binding time constant; `τr = 0` means instantaneous
+  binding, `p = f(c)`.
+- `A = 0.052`: relative fluorescence increase per spike (ΔF/F₀).
+- `g = 0`: saturation (inverse of the spike count at half dye saturation);
+  `g = 0` disables saturation.
+- `F0 = 1`: resting baseline fluorescence.
+- `η = 0`: baseline Brownian drift amplitude.
+- `σ = 0`: standard deviation of the white measurement noise.
+- `n = 1`: Hill coefficient of the fluorescence-calcium curve.
+- `c0 = 0`: resting calcium offset (normalized units).
+- `dt = 1ms`: integration step of the forward model.
 """
-CaModel
-
 @kwdef struct CaModel
     τ::Float32  = 0.81s
     τr::Float32 = 0.0s
@@ -90,21 +56,30 @@ CaModel
     dt::Float32 = 1ms
 end
 
+# Decimal value of a time step as a Float64: `0.1f0` is the number 0.1, not 0.10000000149...
+_decimal_step(dt::Float32) = parse(Float64, string(dt))
+_decimal_step(dt::Real) = Float64(dt)
+
 """
     bin_spikes(spiketimes, dt, interval) -> Vector{Int}
 
 Discretize a spike train onto a regular time grid of step `dt` over
-`interval = (t0, t1)`. Returns per-bin spike counts. Spikes outside the
+`interval = (t0, t1)`; `dt` is read as its decimal value (`0.1f0` is 0.1) and the binning
+is done in `Float64`. Returns per-bin spike counts. Spikes outside the
 interval are ignored. Implements the Dirac-sum input `s(t) = Σᵢ δ(t - tᵢ)`
 integrated over each bin.
 """
 function bin_spikes(spiketimes::AbstractVector, dt::Real, interval)
-    t0, t1 = interval[1], interval[end]
-    n = Int(round((t1 - t0) / dt))
+    # all arithmetic in Float64, with the step read as its decimal value: far from 0 a Float32
+    # step such as 0.1f0 (0.100000001...) would shift the bins by whole bins (13 at 24 h)
+    step = _decimal_step(dt)
+    t0, t1 = Float64(interval[1]), Float64(interval[end])
+    n = Int(round((t1 - t0) / step))
     counts = zeros(Int, n)
     @inbounds for ts in spiketimes
         (ts < t0 || ts >= t1) && continue
-        k = Int(floor((ts - t0) / dt)) + 1
+        k = Int(floor((Float64(ts) - t0) / step)) + 1
+        k > n && continue   # last partial bin when (t1 - t0) / dt is not an integer
         counts[k] += 1
     end
     return counts
@@ -187,20 +162,21 @@ function indicator_dynamics(c::T, params::CaModel) where {T<:AbstractVector}
 end
 
 """
-    baseline_drift(n, dt, η, F0; rng) -> Vector{Float64}
+    baseline_drift(n, params::CaModel; rng=Random.default_rng()) -> Vector{Float32}
 
 Generate a discretized Brownian-drift baseline `B(t)` of length `n` starting
-at `F0`, with increment `η * sqrt(dt) * randn()` per step. When `η = 0` the
-baseline is constant at `F0`.
+at `params.F0`, with increment `η * sqrt(dt) * randn(rng)` per step. When
+`η = 0` the baseline is constant at `F0` and no random numbers are drawn.
 """
-function baseline_drift(n::Int, params::CaModel; rng=Random.GLOBAL_RNG)
+function baseline_drift(n::Int, params::CaModel; rng::AbstractRNG=Random.default_rng())
     @unpack dt, η, F0 = params
     B = fill(float(F0), n)
     η == 0 && return B
-    s = η * sqrt(dt)
-    random_number = randn(rng, n)
-    @turbo for i in 2:n
-        B[i] = B[i-1] + s * random_number[i]
+    step_sd = η * sqrt(dt)
+    increments = randn(rng, n)
+    # sequential recurrence: each step depends on the previous one
+    @inbounds for i in 2:n
+        B[i] = B[i-1] + step_sd * increments[i]
     end
     return B
 end
@@ -227,12 +203,15 @@ introduces sigmoidal cooperativity and history dependence (the operating
 point sits on the rising limb so accumulated calcium amplifies subsequent
 ΔF; see Demas et al. 2021). Setting `τr > 0` adds an indicator-binding
 rise time, low-pass filtering `f(c)` with time constant `τr`.
+
+The measurement noise draws `length(c)` normal numbers from `rng`, also when
+`σ = 0`.
 """
-function fluorescence(c::T, B::T, params::CaModel; rng=Random.GLOBAL_RNG) where {T<:AbstractVector}
+function fluorescence(c::AbstractVector, B::AbstractVector, params::CaModel; rng::AbstractRNG=Random.default_rng())
     @unpack A, σ = params
     nn = length(c)
     p = indicator_dynamics(c, params)
-    F = similar(c)
+    F = similar(c, promote_type(eltype(c), eltype(B), Float32))
     random_number = randn(rng, nn)
     @inbounds for i in 1:nn
         F[i] = B[i] * (1 + A * p[i]) + σ * random_number[i]
@@ -245,7 +224,7 @@ end
 # an integer `seed` builds a fresh local `Xoshiro`, independent of global state.
 function _noise_rng(rng, seed)
     if seed === nothing
-        return rng === nothing ? Random.GLOBAL_RNG : rng
+        return rng === nothing ? Random.default_rng() : rng
     end
     rng === nothing || throw(ArgumentError("pass either `rng` or `seed` to calcium_trace, not both"))
     seed isa Integer || throw(ArgumentError("`seed` must be an Integer or nothing, got $(typeof(seed))"))
@@ -253,100 +232,96 @@ function _noise_rng(rng, seed)
 end
 
 """
-    calcium_trace(spiketimes::Vector{Float32}, sampling_rate::Real, interval; params=Ca_params, rng=nothing, seed=nothing)
+    calcium_trace(spiketimes::AbstractVector{<:Real}, sampling_rate, interval;
+                  params=CaModel(), rng=nothing, seed=nothing) -> (; t, F, c, B)
 
-Simulate a fluorescence trace from a spike train using the Deneux et al.
-2016 forward model (eq. 17). `interval = (t0, t1)` in seconds,
-`sampling_rate` in Hz. `params` is a [`CaModel`](@ref) instance.
+Simulate a fluorescence trace from one spike train with the Deneux et al. 2016
+forward model (see [`CaModel`](@ref)).
 
-Pipeline:
-1. Bin spikes onto the `dt = 1/sampling_rate` grid.
-2. Integrate normalized calcium `c(t)` (exact single-exponential decay).
-3. Generate baseline drift `B(t)` (Brownian, or flat if `η = 0`).
-4. Apply the Deneux observation equation `F = B * (1 + A * p) + σ ε`,
-   where `p` (indicator-bound fraction) is computed internally by
-   [`indicator_dynamics`](@ref) from `c`.
+Units follow SNNModels.jl: spike times and `interval = (t0, t1)` in ms,
+`sampling_rate` in kHz (`50Hz == 0.05`). Spike times can be any real type.
 
-Returns a NamedTuple `(t, F, c, B)` with the time axis, fluorescence
-trace, normalized calcium, and baseline.
+Steps:
+1. Bin the spikes on the `params.dt` grid ([`bin_spikes`](@ref)).
+2. Integrate normalized calcium `c(t)` ([`calcium_dynamics`](@ref)).
+3. Generate the baseline `B(t)` ([`baseline_drift`](@ref)).
+4. Apply the observation equation ([`fluorescence`](@ref)).
+5. Resample `c` and `F` linearly at `sampling_rate`.
+
+Returns a NamedTuple with the output time axis `t`, the fluorescence `F` and
+the calcium `c` (both sampled on `t`), and the baseline `B` on the `params.dt`
+grid.
 
 # Randomness and reproducibility
-By default the noise (baseline drift when `η > 0`, measurement noise when
-`σ > 0`) is drawn from the global RNG (`rng = nothing` means
-`Random.GLOBAL_RNG`), so every call returns a fresh noise realisation and
-`Random.seed!` before the call makes it repeatable.
+By default the noise (baseline drift when `η > 0`, measurement noise; `σ`
+scales it) comes from the global RNG, so every call returns a new noise
+realisation and `Random.seed!` before the call makes it repeatable.
 
-Opt-in reproducibility: `seed::Integer` builds a fresh local
-`Random.Xoshiro(seed)` at the start of the call and uses it for all noise of
-that call. Identical `spiketimes`, `params`, `sampling_rate`, `interval` and
-`seed` then give bitwise-identical output, independent of the global RNG
-state, of anything run before, and of the number of threads. With `seed` the
-global RNG is not touched. `rng` (an `AbstractRNG` you manage yourself) and
-`seed` are mutually exclusive: passing both throws an `ArgumentError`.
-With `η = 0` and `σ = 0` no random numbers are drawn and the output is
-deterministic regardless.
+- `seed::Integer`: build a local `Random.Xoshiro(seed)` for all noise of the
+  call. Identical inputs and `seed` give bitwise-identical output,
+  independent of the global RNG state, of earlier calls and of the number of
+  threads; the global RNG is not touched.
+- `rng::AbstractRNG`: use an RNG you manage yourself.
+
+Passing both `rng` and `seed` throws an `ArgumentError`. With `η = 0` and
+`σ = 0` the output is deterministic.
 """
-function calcium_trace(spiketimes::Vector{Float32}, sampling_rate::Real, interval;
-                      params = Ca_params, rng = nothing, seed = nothing)
+function calcium_trace(spiketimes::AbstractVector{<:Real}, sampling_rate::Real, interval;
+                      params::CaModel = CaModel(), rng = nothing, seed = nothing)
     rng = _noise_rng(rng, seed)
-    dt = 1ms  ## dt for biophysical Calcium dynamics, finer than the output sampling rate to avoid aliasing
+    t0, t1 = interval[1], interval[end]
+    # the forward model runs on the fine `params.dt` grid to avoid aliasing,
+    # then is resampled at `sampling_rate`
+    dt = params.dt
     binned = bin_spikes(spiketimes, dt, interval)
     c = calcium_dynamics(binned, params)
     B = baseline_drift(length(c), params; rng=rng)
     F = fluorescence(c, B, params; rng=rng)
-    t = dt:dt:interval[end]
-    c = Itp.scale(Itp.interpolate(c, Itp.BSpline(Itp.Linear())), t)(t[1]:1/sampling_rate:t[end])
-    F = Itp.scale(Itp.interpolate(F, Itp.BSpline(Itp.Linear())), t)(t[1]:1/sampling_rate:t[end])
-    t = t[1]:1/sampling_rate:t[end]
-    return (t=t, F=F, c=c, B=B)
+    t = range(t0 + dt, step = dt, length = length(c))
+    tsr = t[1]:1/sampling_rate:t[end]
+    c = Itp.scale(Itp.interpolate(c, Itp.BSpline(Itp.Linear())), t)(tsr)
+    F = Itp.scale(Itp.interpolate(F, Itp.BSpline(Itp.Linear())), t)(tsr)
+    return (t=tsr, F=F, c=c, B=B)
 end
 
 """
-    calcium_trace(spiketimes::Vector{Vector{Float32}}, sampling_rate::Real, interval; params=Ca_params, rng=nothing, seed=nothing)
+    calcium_trace(spiketimes::AbstractVector{<:AbstractVector{<:Real}}, sampling_rate, interval;
+                  params=CaModel(), rng=nothing, seed=nothing) -> (Fs, t)
 
-Simulate fluorescence traces from a vector of spike trains using the Deneux et al.
-2016 forward model (eq. 17). `interval = (t0, t1)` in seconds, `sampling_rate` in Hz.
-`params` is a [`CaModel`](@ref) instance.
+Simulate one fluorescence trace per spike train (for example the
+`spiketimes` of an SNNModels.jl population). Units and noise options as in the
+single-train method.
 
-Pipeline (per spike train):
-1. Bin spikes onto the `dt = 1/sampling_rate` grid.
-2. Integrate normalized calcium `c(t)` (exact single-exponential decay).
-3. Generate baseline drift `B(t)` (Brownian, or flat if `η = 0`).
-4. Apply the Deneux observation equation `F = B * (1 + A * p) + σ ε`,
-   where `p` (indicator-bound fraction) is computed internally by
-   [`indicator_dynamics`](@ref) from `c`.
-
-Returns a tuple `(Fs, t)` with the vector of fluorescence traces and the time axis.
+Returns `(Fs, t)`: the vector of fluorescence traces and their common time
+axis, which starts at `interval[1]`.
 
 # Randomness and reproducibility
-Default: noise comes from the global RNG (`rng = nothing`), fresh at every call.
+Default: noise from the global RNG, new at every call.
 
-Opt-in: `seed::Integer` builds one local `Random.Xoshiro(seed)` at the start of
-the call. The neurons are processed serially, in order, and each draws its
-noise from that single stream, so the result does not depend on the number of
-threads, on the global RNG state, or on earlier calls. Neuron `k` receives the
-same noise realisation in every call with the same `seed` and the same spike
-input, so perturbed conditions (e.g. an altered spike train for one neuron)
-share common random numbers: noise draws are identical wherever the spike
-inputs and their order agree. Note that the draws are consumed in neuron order, so
-changing the number of neurons or their order changes the noise of the later
-ones, and `η = 0`/`σ = 0` change how many numbers are consumed per neuron.
-`rng` and `seed` are mutually exclusive (`ArgumentError`).
+With `seed::Integer` one local `Random.Xoshiro(seed)` is built and the
+neurons are processed serially, in order, each drawing from that single
+stream. The result does not depend on the number of threads, on the global
+RNG state or on earlier calls, and neuron `k` gets the same noise in every
+call with the same `seed` and spike input, so perturbed conditions share
+common random numbers. Changing the number or the order of the neurons, or
+`η` (drift draws are skipped when `η = 0`), changes the noise of the later
+neurons. `rng` and `seed` are mutually exclusive (`ArgumentError`).
 """
-function calcium_trace(spiketimes::Vector{Vector{Float32}}, sampling_rate::Real, interval;
-        params = Ca_params, rng = nothing, seed = nothing)
+function calcium_trace(spiketimes::AbstractVector{<:AbstractVector{<:Real}}, sampling_rate::Real, interval;
+        params::CaModel = CaModel(), rng = nothing, seed = nothing)
     rng = _noise_rng(rng, seed)
-    dt = 1ms  ## dt for biophysical Calcium dynamics, finer than the output sampling rate to avoid aliasing
-    t = 0:dt:interval[end]
+    t0, t1 = interval[1], interval[end]
+    dt = params.dt
+    t = t0:dt:t1
     tsr = t[1]:1/sampling_rate:t[end]
-    # serial map on purpose: a single RNG stream drawn in neuron order keeps seeded runs independent of thread count
+    # serial map on purpose: one RNG stream drawn in neuron order keeps seeded runs independent of thread count
     Fs = map(spiketimes) do spiketime
         binned = bin_spikes(spiketime, dt, interval)
         c = calcium_dynamics(binned, params)
         B = baseline_drift(length(c), params; rng=rng)
         F = fluorescence(c, B, params; rng=rng)
-        t0 = range(t[1], stop=t[end], length=length(F))
-        F = Itp.scale(Itp.interpolate(F, Itp.BSpline(Itp.Linear())), t0)(tsr)
+        tF = range(t[1], stop=t[end], length=length(F))
+        Itp.scale(Itp.interpolate(F, Itp.BSpline(Itp.Linear())), tF)(tsr)
     end
     return Fs, tsr
 end

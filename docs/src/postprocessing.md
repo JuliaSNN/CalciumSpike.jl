@@ -26,9 +26,10 @@ F_0 = Q_{0.20}\!\bigl(\tilde{F}\bigr)
 \frac{\Delta F}{F}(t) = \frac{F(t) - F_0}{F_0}
 ```
 
-This matches the Sophie/Deneux MATLAB pipeline
-(`fn_filt` running median → 20th-percentile F0) and is more robust than a
-simple mean over a fixed warmup window.
+This matches the MATLAB pipeline in
+`scripts/GCaMP6s/CalciumImagingPipeline_Deconvolve.m` (`fn_filt` running
+median, then 20th-percentile F0) and is more robust than a simple mean over a
+fixed warm-up window.
 
 ### Deconvolution
 
@@ -44,13 +45,16 @@ r(t) \approx \frac{1}{A}\!\left(\frac{d(\Delta F/F)}{dt} + \frac{\Delta F/F}{\ta
 A Gaussian kernel with width ``\sigma_\text{smooth}`` suppresses differentiation noise.
 The kernel can be **symmetric** (default), **causal** (`skewed=:left`, uses only past
 samples — no lookahead, no leakage), or **anti-causal** (`skewed=:right`).
-The causal kernel matches Sophie's `gaussianfilter(..., causal=1)`.
+The causal kernel matches `gaussianfilter(..., causal=1)` in
+`scripts/GCaMP6s/gaussianfilter.m`. `gaussian_smooth(xs, x, σ; skewed = :none)`
+is defined in SNNModels.jl and re-exported by CalciumSpike; `xs` is the
+sampling grid (only its step is used) and `σ` is in the units of `xs`.
 
 ## API
 
 ```@autodocs
 Modules = [CalciumSpike]
 Order   = [:type, :function]
-Filter  = t -> nameof(t) in (:CaPostProcess, :delta_f_over_f, :gaussian_smooth,
+Filter  = t -> nameof(t) in (:CaPostProcess, :delta_f_over_f,
                               :deconvolve_df_f, :calcium_postprocess)
 ```

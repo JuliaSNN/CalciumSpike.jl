@@ -1,16 +1,32 @@
 
+# Step (ms) of a regularly sampled time axis, as the mean step over the whole axis in Float64.
+# The difference of the first two samples is not used: in a Float32 axis far from 0 the two samples
+# are rounded to the spacing of Float32 at that time (0.25 ms at 2100 s, 8 ms at 24 h).
+function _sample_step(t::AbstractVector{<:Real})
+    length(t) >= 2 || throw(ArgumentError("a time axis needs at least two samples, got $(length(t))"))
+    return (Float64(t[end]) - Float64(t[1])) / (length(t) - 1)
+end
+
 """
     CaPostProcess
 
 Parameters for the full ΔF/F → deconvolution → smoothing pipeline.
 
 # Fields
-- `τ::Float32 = 2.0s`: calcium decay time constant for deconvolution
-- `A::Float32 = 1.0`: ΔF/F amplitude per spike; divides `(dF/dt + F/τ)` in [`deconvolve_df_f`](@ref). Set to 1 to match Sophie/Deneux convention.
-- `σnoise::Float32 = 0.1`: expected measurement noise standard deviation
-- `σsmooth::Float32 = 100ms`: Gaussian smoothing kernel width applied after deconvolution
-- `skewed::Symbol = :none`: smoothing kernel shape — `:none` (symmetric), `:left` (causal, past only), `:right` (anti-causal)
-- `baseline_window::Float32 = 3000ms`: running-median window for F0 estimation in [`delta_f_over_f`](@ref)
+Times in ms (SNNModels.jl units).
+
+# Fields
+- `τ = 2s`: calcium decay time constant for deconvolution
+- `A = 1`: ΔF/F amplitude per spike; divides `(dF/dt + F/τ)` in [`deconvolve_df_f`](@ref)
+  (`A = 1` gives the activity in units of ΔF/F per unit time, as in the MATLAB pipeline of
+  `scripts/GCaMP6s/CalciumImagingPipeline_Deconvolve.m`)
+- `σnoise = 0.1`: expected measurement noise standard deviation (not used by
+  [`calcium_postprocess`](@ref))
+- `σsmooth = 100ms`: width of the Gaussian smoothing kernel applied after deconvolution
+- `skewed = :none`: smoothing kernel shape, `:none` (symmetric), `:left` (causal, past only)
+  or `:right` (anti-causal)
+- `baseline_window = 3000ms`: running-median window for the F0 estimate of
+  [`delta_f_over_f`](@ref) (not used by [`calcium_postprocess`](@ref))
 
 See also [`calcium_postprocess`](@ref), [`deconvolve_df_f`](@ref), [`delta_f_over_f`](@ref).
 """
@@ -22,20 +38,22 @@ CaPostProcess
     σnoise::Float32         = 0.1
     σsmooth::Float32        = 100ms
     skewed::Symbol          = :none
-    baseline_window::Float32 = 3000f0
+    baseline_window::Float32 = 3000ms
 end
 
 """
-    delta_f_over_f(t, F; baseline_window=3000f0, q=0.20f0) -> (ΔF/F, t)
+    delta_f_over_f(t, F; baseline_window=3000ms, q=0.2) -> (ΔF/F, t)
+    delta_f_over_f(t, Fs::AbstractVector{<:AbstractVector}; kwargs...) -> (Vector of ΔF/F, t)
 
 Compute ΔF/F from a raw fluorescence trace using a sliding-window baseline.
 
 Applies a causal running median over `baseline_window` ms, then takes the
 `q`-th quantile of that smoothed trajectory as a single scalar F0.
-This matches Sophie's MATLAB pipeline (fn_filt → prctile).
+This matches the MATLAB pipeline in `scripts/GCaMP6s/CalciumImagingPipeline_Deconvolve.m`
+(`fn_filt` running median, then `prctile`).
 
 # Arguments
-- `t`: time axis in ms
+- `t`: time axis in ms; its step is read as the mean step of the whole axis, in `Float64`
 - `F`: raw fluorescence vector, same length as `t`
 - `baseline_window`: running-median window in ms (default 3000 ms = 3 s)
 - `q`: quantile for F0 estimate (default 0.20 = 20th percentile)
@@ -45,15 +63,15 @@ This matches Sophie's MATLAB pipeline (fn_filt → prctile).
 
 See also [`calcium_postprocess`](@ref).
 """
-function delta_f_over_f(t::T, F::Vector{R}; baseline_window=3000f0, q=0.20f0) where {T<:AbstractVector, R<:Real}
-    dt = t[2] - t[1]
+function delta_f_over_f(t::AbstractVector, F::AbstractVector{<:Real}; baseline_window=3000f0, q=0.20f0)
+    dt = _sample_step(t)
     w  = max(1, round(Int, baseline_window / dt))
     baseline = [median(@view F[max(1, i - w + 1):i]) for i in eachindex(F)]
     F0 = quantile(Float64.(baseline), Float64(q))
     return Float32.(@. (F - F0) / F0), t
 end
 
-function delta_f_over_f(t::T, Fs::Vector{Vector{R}}; baseline_window=3000f0, q=0.20f0) where {T<:AbstractVector, R<:Real}
+function delta_f_over_f(t::AbstractVector, Fs::AbstractVector{<:AbstractVector{<:Real}}; baseline_window=3000f0, q=0.20f0)
     tmap(x -> delta_f_over_f(t, x; baseline_window, q)[1], Fs), t
 end
 
@@ -68,57 +86,60 @@ assuming single-exponential calcium dynamics with decay `τ` and amplitude `A`:
     r(t) ≈ (dF/dt + F/τ) / A
 
 The time derivative is computed as a forward difference; the last sample is
-padded with zero. No smoothing is applied — call [`gaussian_smooth`](@ref)
+padded with zero. No smoothing is applied; call `gaussian_smooth` (SNNModels.jl)
 afterwards if needed.
+
+`frame_rate`, `τ` and `A` can be any real numbers; they are converted to the
+floating-point element type of `F`, which is also the element type of the
+result.
 
 # Arguments
 - `F`: ΔF/F trace
-- `frame_rate`: imaging frame rate in Hz
-- `τ`: calcium decay time constant (seconds)
+- `frame_rate`: imaging frame rate (kHz in SNNModels.jl units, i.e. `1 / frame interval in ms`)
+- `τ`: calcium decay time constant (ms), in the same time unit as `1 / frame_rate`
 - `A`: ΔF/F per spike (default 0.2)
 
-See also [`calcium_postprocess`](@ref), [`gaussian_smooth`](@ref).
+See also [`calcium_postprocess`](@ref), `gaussian_smooth` (SNNModels.jl).
 """
-function deconvolve_df_f(F::T, frame_rate::R, τ::R, A::R=0.2) where {T<:AbstractVector, R<:Real}
-      dt = 1.0 / frame_rate                                            
-      dF = vcat(diff(F), 0.0) 
-      r = @. (dF / dt + F / τ) / A
-      return r                                               
-end             
+function deconvolve_df_f(F::AbstractVector{<:Real}, frame_rate::Real, τ::Real, A::Real=0.2)
+    T = float(eltype(F))
+    dt = T(1 / frame_rate)
+    τT = T(τ)
+    AT = T(A)
+    dF = vcat(diff(F), zero(T))
+    return @. (dF / dt + F / τT) / AT
+end
 
 
 """
-    calcium_postprocess(signal, r, params) -> (dec, r)
+    calcium_postprocess(signal, r, params::CaPostProcess) -> Vector
+    calcium_postprocess(signals::AbstractVector{<:AbstractVector}, r, params::CaPostProcess) -> Vector{Vector}
 
 Deconvolve and smooth a ΔF/F trace in one step:
-1. [`deconvolve_df_f`](@ref) with decay `τ` and amplitude `A`
-2. [`gaussian_smooth`](@ref) with kernel width `σ`
-
-The time axis `r` is regularized to a uniform step before processing.
+1. [`deconvolve_df_f`](@ref) with `params.τ` and `params.A`, frame rate `1 / δT`, where `δT` is the mean step of `r`
+   (`(r[end] - r[1]) / (length(r) - 1)`, in `Float64`)
+2. `gaussian_smooth` (SNNModels.jl) with width `params.σsmooth` and shape `params.skewed`
 
 # Arguments
-- `signal`: ΔF/F trace
-
-# Keyword Arguments
-- `τ`: calcium decay time constant (seconds)
-- `r`: corresponding time axis
-- `σ`: Gaussian smoothing width (same units as `r`)
-- `A`: ΔF/F per spike, passed to `deconvolve_df_f`
+- `signal`: ΔF/F trace, for example from [`delta_f_over_f`](@ref)
+- `r`: its uniformly sampled time axis (ms)
+- `params`: a [`CaPostProcess`](@ref)
 
 # Returns
-- `(dec, r)`: deconvolved and smoothed activity, regularized time axis
+- the deconvolved and smoothed activity, same length as `signal` (one vector per
+  trace for the vector-of-traces method)
 
-See also [`deconvolve_df_f`](@ref), [`gaussian_smooth`](@ref).
+See also [`deconvolve_df_f`](@ref), `gaussian_smooth` (SNNModels.jl).
 """
-function calcium_postprocess(fluo::Vector{R}, r::T, params::CaPostProcess) where {T<:AbstractVector,R<:Real}
-    δT = r[2] - r[1]
-    r = r[1]:δT:r[end]
+function calcium_postprocess(fluo::AbstractVector{<:Real}, r::AbstractVector, params::CaPostProcess)
+    δT = _sample_step(r)
+    r = range(Float64(r[1]); step = δT, length = length(r))
     dec_exp = deconvolve_df_f(fluo, 1/δT, params.τ, params.A)
     dec_exp = gaussian_smooth(r, dec_exp, params.σsmooth; skewed=params.skewed)
     return dec_exp
 end
 
-function calcium_postprocess(fluos::Vector{Vector{R}}, r::T, params::CaPostProcess) where {T<:AbstractVector,R<:Real} 
+function calcium_postprocess(fluos::AbstractVector{<:AbstractVector{<:Real}}, r::AbstractVector, params::CaPostProcess)
     tmap(fluo->calcium_postprocess(fluo, r, params), fluos)
 end
 

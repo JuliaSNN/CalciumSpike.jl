@@ -9,20 +9,24 @@ CurrentModule = CalciumSpike
 
 ## Model equations
 
-Normalized intracellular calcium ``c(t)`` is driven by the spike input
-``s(t) = \sum_i \delta(t - t_i)`` and decays with time constant ``\tau``:
+Normalized intracellular calcium ``c(t)`` (0 at rest, +1 per spike) is driven
+by the spike input ``s(t) = \sum_i \delta(t - t_i)`` and decays with time
+constant ``\tau``:
 
 ```math
 \frac{dc}{dt} = s(t) - \frac{c(t)}{\tau}
 ```
 
-When a non-zero rise time ``\tau_r`` is specified, calcium follows a
-dual-exponential kernel through an intermediate rise variable ``c_\text{rise}``:
+The fraction of indicator bound to calcium, ``p(t)``, relaxes with time
+constant ``\tau_r`` towards a Hill function of the calcium increment, with
+saturation ``g``, cooperativity ``n`` and resting offset ``c_0``:
 
 ```math
-\frac{dc_\text{rise}}{dt} = s(t) - \frac{c_\text{rise}}{\tau_r}, \qquad
-\frac{dc}{dt} = c_\text{rise} - \frac{c}{\tau}
+\frac{dp}{dt} = \frac{1}{\tau_r}\left(f(c) - p\right), \qquad
+f(c) = \frac{(c_0 + c)^n - c_0^n}{1 + g\left((c_0 + c)^n - c_0^n\right)}
 ```
+
+With ``\tau_r = 0`` the binding is instantaneous, ``p = f(c)``.
 
 The baseline ``B(t)`` is a Brownian drift:
 
@@ -30,16 +34,20 @@ The baseline ``B(t)`` is a Brownian drift:
 dB = \eta \, dW(t)
 ```
 
-Measured fluorescence combines the saturating indicator nonlinearity with
-additive Gaussian noise:
+and the measured fluorescence is
 
 ```math
-F(t) = B(t)\!\left(1 + \frac{A \, c(t)}{1 + g \, c(t)}\right) + \sigma\,\varepsilon(t)
+F(t) = B(t)\left(1 + A\,p(t)\right) + \sigma\,\varepsilon(t)
 ```
 
-Setting ``g = 0`` and ``\eta = 0`` recovers the linear convolution limit.
+With ``n = 1``, ``c_0 = 0`` and ``\tau_r = 0`` this is the original model of
+Deneux et al. 2016, ``F = B\,(1 + A c / (1 + g c)) + \sigma\varepsilon``;
+setting also ``g = 0`` and ``\eta = 0`` gives the linear convolution limit.
 
-## Randomness and reproducibility of the forward model
+All times are in ms (SNNModels.jl units). The model is integrated on a 1 ms
+grid (`params.dt`) and resampled at the requested sampling rate.
+
+## Randomness and reproducibility
 
 By default `calcium_trace` is random: the baseline drift (`η > 0`) and the
 measurement noise (`σ > 0`) come from the global RNG, so each call gives a new
@@ -48,24 +56,32 @@ noise realisation (`Random.seed!` before the call makes it repeatable).
 To opt in to bit-for-bit reproducibility pass an integer `seed`:
 
 ```julia
-Fs, t = calcium_trace(spikes, 50.0, (0.0, 30.0); params, seed = 42)
+using CalciumSpike
+using CalciumSpike: ms, s, Hz
+
+params = CaModel(σ = 0.02, η = 1e-4)
+spikes = [Float32[100, 450, 2000], Float32[300, 1200]]
+Fs, t = calcium_trace(spikes, 50Hz, (0s, 3s); params, seed = 42)
+Fs2, _ = calcium_trace(spikes, 50Hz, (0s, 3s); params, seed = 42)
+Fs == Fs2
 ```
 
 The call builds a local `Random.Xoshiro(42)` and uses it for all of its noise,
 so the same spikes, `params` and `seed` give identical output regardless of the
-global RNG state, earlier calls, or the number of threads. For a
-`Vector{Vector{Float32}}` input the neurons are processed serially from that one
-stream; within one seed every call with the same spike input gives the same
-noise realisation (common random numbers across perturbation conditions).
-`seed` and `rng` are mutually exclusive. `biophysical_calcium(...; seed)` seeds
-the calcium noise only, not the Poisson spike trains, and
-`generate_synthetic_data(...; seed)` seeds the synthetic data.
+global RNG state, earlier calls, or the number of threads. For a vector of
+spike trains the neurons are processed serially from that one stream; within
+one seed every call with the same spike input gives the same noise realisation
+(common random numbers across perturbation conditions). `seed` and `rng` are
+mutually exclusive. `biophysical_calcium(...; seed)` seeds the calcium noise
+only, not the Poisson spike trains, and `generate_synthetic_data(...; seed)`
+seeds the synthetic data.
 
 ## API
 
 ```@autodocs
 Modules = [CalciumSpike]
 Order   = [:type, :function]
-Filter  = t -> nameof(t) in (:CaModel, :bin_spikes, :calcium_dynamics,
-                              :baseline_drift, :fluorescence, :calcium_trace)
+Filter  = t -> nameof(t) in (:CaModel, :calcium_trace, :bin_spikes, :calcium_dynamics,
+                              :indicator_dynamics, :baseline_drift, :fluorescence,
+                              :gcamp6_kernel)
 ```

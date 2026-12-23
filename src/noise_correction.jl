@@ -1,12 +1,12 @@
 
 """
-    split_mean(data::Matrix{Float32}, n::Int)
-Splits the data into `n` equal parts along the second dimension and computes the mean of each part.
-- `data`: A matrix of shape (neurons, time) containing the activity of each neuron across time.
-- `n`: The number of parts to split the data into.
-Returns a matrix of shape (neurons, n) containing the mean activity of each neuron for each part.
+    split_mean(data::AbstractMatrix, n::Integer) -> Matrix{Float32}
+
+Split the columns of `data` (neurons × time) into `n` consecutive blocks of
+`size(data, 2) ÷ n` columns and return the mean of each block, a neurons × `n`
+matrix. Trailing columns that do not fill a block are ignored.
 """
-function split_mean(data, n)
+function split_mean(data::AbstractMatrix, n::Integer)
     n_parts = size(data, 2) ÷ n
     means = zeros(Float32, size(data, 1), n)
     for i = 1:n
@@ -36,8 +36,8 @@ function generate_synthetic_data(num_classes::Int, num_neurons::Int,  num_trials
     activities = zeros(Float32, num_classes,num_neurons, num_trials)
     for i in 1:num_classes
         if num_signals > 0
-            gr_size = num_classes ÷ num_signals
-            dd = signal[((i-1) ÷ gr_size)+1]
+            gr_size = max(1, num_classes ÷ num_signals)
+            dd = signal[min((i-1) ÷ gr_size + 1, num_signals)]
         end
         for j in 1:num_trials
             activities[i, :, j] = dd + noise_level*randn(rng, num_neurons)
@@ -48,11 +48,18 @@ end
 
 
 """
-    noise_correction(activities::Array{Float32, 3})
+    noise_correction(activities::Array{Float32, 3}; n_group=5) -> Matrix{Float32}
 
-Corrects the correlation between neurons by accounting for noise correlations.
-- `activities`: A 3D array of shape (neurons, time, trials) containing the activity of each neuron across time and trials.
-Returns a matrix of noise-corrected correlations between neurons.
+Noise-corrected correlation between the units indexed by the first dimension
+of `activities` (neurons, or classes for the output of
+[`generate_synthetic_data`](@ref)).
+
+`activities` has shape (units, samples, trials). For each unit the trials
+are averaged in `n_group` blocks ([`split_mean`](@ref)); the raw
+correlation `ρ0` of two units is the mean correlation over all pairs of
+blocks, and it is divided by `sqrt(|r_i r_j|)`, where `r_i` is the mean
+correlation between different blocks of unit `i` (its reliability). Pairs
+whose correction factor is below 0.05 are set to 0; the diagonal is 1.
 """
 function noise_correction(activities::Array{Float32, 3}; n_group=5)
     all_corr = zeros(Float32, size(activities, 1), size(activities, 1))

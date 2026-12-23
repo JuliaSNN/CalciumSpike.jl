@@ -1,6 +1,6 @@
 name = "CalciumSpike"
 uuid = "62725a0d-c079-4df9-bb14-4eacc1bfbdff"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Alessio Quaresima <alessio.quaresima@icm-institute.org>"]
 
 [deps]
@@ -26,7 +26,7 @@ JET = "0.11, 0.12, 0.13"
 MATLAB = "0.9"
 Makie = "0.24.9"
 Random = "1"
-SNNModels = "1.8.1, 2"
+SNNModels = "2.6.3"
 Statistics = "1"
 Test = "1"
 ThreadTools = "0.2.1"

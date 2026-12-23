@@ -29,7 +29,7 @@ jobs:
         # 'min' is the lowest Julia version allowed by [compat] (1.12), '1' the latest release
         julia: ['min', '1']
         # lower bound of the SNNModels compat and the latest 2.x
-        snnmodels: ['1.8.1', '2']
+        snnmodels: ['2.6.3', '2']
     steps:
       - uses: actions/checkout@v4
 

@@ -16,8 +16,8 @@ spike train
                                                          ground-truth firing rate
 ```
 
-Both approaches are compared against the ground-truth firing rate using Pearson
-correlation. The `β` parameter of the inhomogeneous Poisson model controls
+Rates are given in kHz (`10Hz`), and a plain number of Hz is refused. Both approaches are compared against the ground-truth firing rate using Pearson
+correlation, at the times of the imaging frames. The `β` parameter of the inhomogeneous Poisson model controls
 firing irregularity; use [`isi_beta`](@ref) to measure the resulting ISI-CV.
 
 ## Example

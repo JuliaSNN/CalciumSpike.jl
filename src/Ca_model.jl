@@ -38,7 +38,7 @@ and noise default to zero.
   `g = 0` disables saturation.
 - `F0 = 1`: resting baseline fluorescence.
 - `η = 0`: baseline Brownian drift amplitude.
-- `σ = 0`: standard deviation of the white measurement noise.
+- `σ = 0`: standard deviation of the measurement noise of each imaging frame (white noise).
 - `n = 1`: Hill coefficient of the fluorescence-calcium curve.
 - `c0 = 0`: resting calcium offset (normalized units).
 - `dt = 1ms`: integration step of the forward model.
@@ -60,6 +60,16 @@ end
 _decimal_step(dt::Float32) = parse(Float64, string(dt))
 _decimal_step(dt::Real) = Float64(dt)
 
+# Number of integration steps of size `step` in the interval
+_n_steps(t0, t1, step) = round(Int, (t1 - t0) / step)
+
+# Distance from a bin edge, as a fraction of the bin, within which a spike is on the edge:
+# 0.3 / 0.1 is 2.9999999999999996 in Float64, and the spike belongs to the bin that starts at 0.3.
+# For Float32 times it is their rounding error, at most 1 % of the bin.
+const EDGE_TOLERANCE = 1e-6
+_edge_tolerance(ts::Real, step) = EDGE_TOLERANCE
+_edge_tolerance(ts::Float32, step) = clamp(eps(ts) / 2step, EDGE_TOLERANCE, 1e-2)
+
 """
     bin_spikes(spiketimes, dt, interval) -> Vector{Int}
 
@@ -68,17 +78,21 @@ Discretize a spike train onto a regular time grid of step `dt` over
 is done in `Float64`. Returns per-bin spike counts. Spikes outside the
 interval are ignored. Implements the Dirac-sum input `s(t) = Σᵢ δ(t - tᵢ)`
 integrated over each bin.
+
+Bin `k` covers `[t0 + (k-1) dt, t0 + k dt)`. A spike on a bin edge, up to the rounding of the
+floating-point numbers, belongs to the bin that starts there: the spikes of a simulation with a
+step of 0.1 ms fall one by one in the bins of 0.1 ms.
 """
 function bin_spikes(spiketimes::AbstractVector, dt::Real, interval)
     # all arithmetic in Float64, with the step read as its decimal value: far from 0 a Float32
     # step such as 0.1f0 (0.100000001...) would shift the bins by whole bins (13 at 24 h)
     step = _decimal_step(dt)
     t0, t1 = Float64(interval[1]), Float64(interval[end])
-    n = Int(round((t1 - t0) / step))
+    n = _n_steps(t0, t1, step)
     counts = zeros(Int, n)
     @inbounds for ts in spiketimes
-        (ts < t0 || ts >= t1) && continue
-        k = Int(floor((Float64(ts) - t0) / step)) + 1
+        (ts < t0 - EDGE_TOLERANCE * step || ts >= t1) && continue
+        k = floor(Int, (Float64(ts) - t0) / step + _edge_tolerance(ts, step)) + 1
         k > n && continue   # last partial bin when (t1 - t0) / dt is not an integer
         counts[k] += 1
     end
@@ -92,6 +106,9 @@ Integrate the normalized calcium ODE `dc/dt = -c/τ + s(t)` using exact
 exponential decay between bins:
 
     c[i] = c[i-1] * exp(-dt/τ) + spikes[i-1]
+
+`c[i]` is the calcium at the start of bin `i`, that is at the time `t0 + (i-1) dt`. A spike acts
+at the end of its bin, at most `dt` after its time.
 
 This is the pure single-exponential form of the Deneux et al. 2016 model
 (eq. 17, calcium line). The indicator binding rise time `τr` is handled
@@ -204,23 +221,27 @@ point sits on the rising limb so accumulated calcium amplifies subsequent
 ΔF; see Demas et al. 2021). Setting `τr > 0` adds an indicator-binding
 rise time, low-pass filtering `f(c)` with time constant `τr`.
 
-The measurement noise draws `length(c)` normal numbers from `rng`, also when
-`σ = 0`.
+The measurement noise is white, with standard deviation `σ` at every element of `c`. It draws
+`length(c)` normal numbers from `rng`, also when `σ = 0`. [`calcium_trace`](@ref) adds it to the
+imaging frames, not to the steps of the integration grid.
 """
 function fluorescence(c::AbstractVector, B::AbstractVector, params::CaModel; rng::AbstractRNG=Random.default_rng())
-    @unpack A, σ = params
-    nn = length(c)
+    return _measurement_noise!(_noiseless_fluorescence(c, B, params), params.σ, rng)
+end
+
+function _noiseless_fluorescence(c, B, params)
     p = indicator_dynamics(c, params)
-    F = similar(c, promote_type(eltype(c), eltype(B), Float32))
-    random_number = randn(rng, nn)
-    @inbounds for i in 1:nn
-        F[i] = B[i] * (1 + A * p[i]) + σ * random_number[i]
-    end
+    return @. B * (1 + params.A * p)
+end
+
+function _measurement_noise!(F, σ, rng)
+    noise = randn(rng, length(F))
+    @. F += σ * noise
     return F
 end
 
 # Resolve the RNG used for all noise of one `calcium_trace` call.
-# `seed === nothing` keeps the historical behaviour (`rng`, default global RNG);
+# `seed === nothing` uses `rng` (default: the global RNG);
 # an integer `seed` builds a fresh local `Xoshiro`, independent of global state.
 function _noise_rng(rng, seed)
     if seed === nothing
@@ -229,6 +250,52 @@ function _noise_rng(rng, seed)
     rng === nothing || throw(ArgumentError("pass either `rng` or `seed` to calcium_trace, not both"))
     seed isa Integer || throw(ArgumentError("`seed` must be an Integer or nothing, got $(typeof(seed))"))
     return Random.Xoshiro(seed)
+end
+
+# Largest rate (kHz) read as a rate: 1 kHz is 1000 spikes or frames per second.
+const MAX_RATE = 1.0
+
+# Rates are in kHz, so a plain number of Hz is 1000 times too large: refuse it.
+function _check_firing_rate(rate::Real)
+    0 <= rate <= MAX_RATE && return rate
+    rate < 0 && throw(ArgumentError("the firing rate must be positive, got $rate"))
+    throw(ArgumentError("the firing rate $rate is in kHz (1000 spikes/s per unit); for $rate spikes/s write $(rate)Hz, with `using CalciumSpike: Hz`"))
+end
+
+# Times (ms) of the imaging frames: t0, t0 + 1/sampling_rate, ... up to the end of the simulated interval.
+function _frame_times(sampling_rate::Real, interval, dt)
+    step = _decimal_step(dt)
+    frame = 1 / _decimal_step(sampling_rate)
+    if !(frame >= step * (1 - 1e-6))          # also refuses a NaN
+        throw(ArgumentError("the sampling rate $sampling_rate kHz has a frame of $frame ms, shorter than the integration step of $step ms. " *
+                            "Rates are in kHz: for $sampling_rate frames/s write $(sampling_rate)Hz, with `using CalciumSpike: Hz`. " *
+                            "For a faster sampling reduce the `dt` of `CaModel`."))
+    end
+    t0, t1 = Float64(interval[1]), Float64(interval[end])
+    duration = min(t1 - t0, _n_steps(t0, t1, step) * step)
+    # 1e-3 of a frame: a frame on the end of the interval is kept when its rate is rounded to Float32
+    n_frames = floor(Int, duration / frame + 1e-3) + 1
+    return range(t0; step = frame, length = n_frames)
+end
+
+# Value at the times `t` of a signal known at the start of every integration step
+function _resample(signal, t0, dt, t)
+    grid = range(Float64(t0); step = _decimal_step(dt), length = length(signal))
+    linear = Itp.scale(Itp.interpolate(signal, Itp.BSpline(Itp.Linear())), grid)
+    return Itp.extrapolate(linear, Itp.Flat())(t)   # Flat: the last frame can be past the grid by rounding
+end
+
+# Forward model of one train, with the fluorescence and the calcium at the frames `t`.
+# The model runs on the fine `params.dt` grid; the measurement noise belongs to the frames.
+function _simulate_trace(spiketimes, t, interval, params, rng)
+    t0, dt = interval[1], params.dt
+    binned = bin_spikes(spiketimes, dt, interval)
+    push!(binned, 0)                                # state at the end of the interval as well
+    c = calcium_dynamics(binned, params)
+    B = baseline_drift(length(c), params; rng)
+    F = _resample(_noiseless_fluorescence(c, B, params), t0, dt, t)
+    _measurement_noise!(F, params.σ, rng)
+    return (; t, F, c = _resample(c, t0, dt, t), B)
 end
 
 """
@@ -245,12 +312,23 @@ Steps:
 1. Bin the spikes on the `params.dt` grid ([`bin_spikes`](@ref)).
 2. Integrate normalized calcium `c(t)` ([`calcium_dynamics`](@ref)).
 3. Generate the baseline `B(t)` ([`baseline_drift`](@ref)).
-4. Apply the observation equation ([`fluorescence`](@ref)).
-5. Resample `c` and `F` linearly at `sampling_rate`.
+4. Compute the noiseless fluorescence `B(t) (1 + A p(t))` ([`fluorescence`](@ref)).
+5. Read `c` and the fluorescence at the imaging frames, by linear interpolation.
+6. Add the measurement noise: one independent normal number of standard deviation `σ` per frame,
+   whatever the sampling rate.
 
-Returns a NamedTuple with the output time axis `t`, the fluorescence `F` and
-the calcium `c` (both sampled on `t`), and the baseline `B` on the `params.dt`
-grid.
+Returns a NamedTuple with the frame times `t`, the fluorescence `F` and
+the calcium `c` (both at `t`), and the baseline `B` on the integration grid
+`t0, t0 + dt, ..., t1`.
+
+# Time axis
+`t = t0, t0 + 1/sampling_rate, ...` up to `t1` included. `F[k]` and `c[k]` are the model at the
+time `t[k]`: a spike at time `x` is in the frames with `t[k] > x`. The spike acts at the end of its
+integration step, so the response is late by at most `params.dt`. The frame is a sample at one
+instant, not an average over the exposure time. The two methods of `calcium_trace` have the same axis.
+
+A sampling rate faster than `1/params.dt` is an `ArgumentError`; with the default step of 1 ms this
+refuses a rate given as a plain number of Hz (`50` in place of `50Hz`).
 
 # Randomness and reproducibility
 By default the noise (baseline drift when `η > 0`, measurement noise; `σ`
@@ -269,19 +347,8 @@ Passing both `rng` and `seed` throws an `ArgumentError`. With `η = 0` and
 function calcium_trace(spiketimes::AbstractVector{<:Real}, sampling_rate::Real, interval;
                       params::CaModel = CaModel(), rng = nothing, seed = nothing)
     rng = _noise_rng(rng, seed)
-    t0, t1 = interval[1], interval[end]
-    # the forward model runs on the fine `params.dt` grid to avoid aliasing,
-    # then is resampled at `sampling_rate`
-    dt = params.dt
-    binned = bin_spikes(spiketimes, dt, interval)
-    c = calcium_dynamics(binned, params)
-    B = baseline_drift(length(c), params; rng=rng)
-    F = fluorescence(c, B, params; rng=rng)
-    t = range(t0 + dt, step = dt, length = length(c))
-    tsr = t[1]:1/sampling_rate:t[end]
-    c = Itp.scale(Itp.interpolate(c, Itp.BSpline(Itp.Linear())), t)(tsr)
-    F = Itp.scale(Itp.interpolate(F, Itp.BSpline(Itp.Linear())), t)(tsr)
-    return (t=tsr, F=F, c=c, B=B)
+    t = _frame_times(sampling_rate, interval, params.dt)
+    return _simulate_trace(spiketimes, t, interval, params, rng)
 end
 
 """
@@ -293,7 +360,7 @@ Simulate one fluorescence trace per spike train (for example the
 single-train method.
 
 Returns `(Fs, t)`: the vector of fluorescence traces and their common time
-axis, which starts at `interval[1]`.
+axis, the same as in the single-train method.
 
 # Randomness and reproducibility
 Default: noise from the global RNG, new at every call.
@@ -310,20 +377,10 @@ neurons. `rng` and `seed` are mutually exclusive (`ArgumentError`).
 function calcium_trace(spiketimes::AbstractVector{<:AbstractVector{<:Real}}, sampling_rate::Real, interval;
         params::CaModel = CaModel(), rng = nothing, seed = nothing)
     rng = _noise_rng(rng, seed)
-    t0, t1 = interval[1], interval[end]
-    dt = params.dt
-    t = t0:dt:t1
-    tsr = t[1]:1/sampling_rate:t[end]
+    t = _frame_times(sampling_rate, interval, params.dt)
     # serial map on purpose: one RNG stream drawn in neuron order keeps seeded runs independent of thread count
-    Fs = map(spiketimes) do spiketime
-        binned = bin_spikes(spiketime, dt, interval)
-        c = calcium_dynamics(binned, params)
-        B = baseline_drift(length(c), params; rng=rng)
-        F = fluorescence(c, B, params; rng=rng)
-        tF = range(t[1], stop=t[end], length=length(F))
-        Itp.scale(Itp.interpolate(F, Itp.BSpline(Itp.Linear())), tF)(tsr)
-    end
-    return Fs, tsr
+    Fs = map(spiketime -> _simulate_trace(spiketime, t, interval, params, rng).F, spiketimes)
+    return Fs, t
 end
 
 """

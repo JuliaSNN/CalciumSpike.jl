@@ -1,5 +1,59 @@
 # CalciumSpike changelog
 
+## Unreleased
+
+### Changes of results
+
+- `calcium_trace`: the measurement noise is drawn once per imaging frame, with standard deviation `σ`.
+  It was drawn on the integration grid and interpolated, which averaged two draws at the frames between two
+  grid points: the noise had standard deviation 0.85 `σ` at 30 Hz, and in the population method it
+  went from `σ` at the start of the trace to 0.71 `σ` in the middle. Every noisy trace changes, also
+  with the same `seed`. (changes results)
+- `calcium_trace`: one time axis for one train and for a population, `t0, t0 + 1/sampling_rate, ...`
+  up to `t1`, with every sample at the time it represents. The single-train axis was one integration step
+  late and started at `t0 + dt`; the population axis was stretched by one step over the
+  interval. With `dt = 1 ms` samples move by up to 1 ms, with `dt = 20 ms` by 20 ms. The single-train output has
+  one more sample, and `B` one more value. (changes results)
+- `biophysical_calcium`, `run_comparison`, `ca_fr_correlation`: firing rate and fluorescence are paired
+  at the same times. The fluorescence was paired with the rate `1/sr - dt` later (19 ms at 50 Hz). For
+  Poisson neurons at 5 Hz the mean `dec_corr` goes from 0.65 to 0.60. The
+  axis starts at 0, not at `1/sr`. (changes results)
+- `bin_spikes`: a spike on a bin edge up to rounding belongs to the bin that starts there. With
+  `dt = 0.1` 30 % of the bins were empty and 30 % had two spikes for a train with one spike per bin. Results with
+  `dt = 1 ms` and spike times that are multiples of 0.125 ms do not change. (changes results)
+- Breaking: `noise_correction` returns a `Matrix{Union{Missing, Float32}}`. A pair is `missing` when the
+  correction is undefined: a reliability that is zero, negative or `NaN`, or a correction factor below 0.05.
+  The product of two negative reliabilities passed the threshold, and pairs of pure noise had large values; the pairs
+  below the threshold were 0, the value of two reliable units with unrelated responses. The other pairs do not change.
+  Code that uses the matrix has to handle `missing` (`skipmissing`, pairwise deletion). In synthetic
+  data (60 units, 50 samples, 10 trials, noise four times the signal) 28 % of the pairs are missing, and the
+  correlation of the matrix with the true signal correlations is 0.80 on the defined pairs; it was 0.70 with the
+  previous values. (changes results)
+
+### Errors in place of silent results
+
+- Firing rates (`input_rate`, `spike_rate`) above 1 kHz and sampling rates faster than the integration step are an
+  `ArgumentError`: rates are in kHz (`10Hz`), and `10` was read as 10000 spikes/s.
+- `noise_correction` with `n_group = 1` or more groups than trials is an `ArgumentError`; it returned `NaN`.
+- `evaluate_deconvolution` and `MLSpike_params` refuse unknown keyword arguments, which were ignored.
+- `biophysical_calcium` without `params_post` returns `dec = nothing` and `dec_corr = nothing`, not
+  uninitialised memory.
+- `delta_f_over_f` with a trace and a time axis of different lengths is a `DimensionMismatch`.
+
+### Other changes
+
+- `delta_f_over_f` takes `F0`, a known baseline. The documentation gives the bias of the estimated baseline for
+  neurons with tonic activity: 5 spikes/s are estimated as 0.9.
+- `evaluate_deconvolution` takes `τ`, the time constant of the kernel of the true rate.
+- `biophysical_calcium`, `run_comparison` and `ca_fr_correlation` accept sampling rates whose frame does not divide the
+  duration (30 Hz, 7 Hz).
+- `plot_comparison`: the ΔF/F panel is drawn in seconds, as its axis says; ΔF/F is labelled as a fraction and the
+  deconvolved activity in 1/s. `plot_spike_detection` shows the MLspike fit of the neuron `neuron_index`, not of the first.
+- MATLAB extension: `MLspike_estimate` passes its `dt` and `saturation` to the autocalibration, `autocalibration` uses
+  its `saturation`, and `spike_estimate` uses the parameters it receives, not those of the last call of
+  `estimation_params`. (changes results for `dt` other than 0.02 s and `saturation` other than 0.1)
+- Documentation of the units of all rates (kHz).
+
 ## 0.2.0
 
 All changes since 0.1.0 (commit ee5ce9c, the version used before this release;

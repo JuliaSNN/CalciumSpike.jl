@@ -74,7 +74,7 @@ using CalciumSpike: ms, s, Hz
         @test keys(tr) == (:t, :F, :c, :B)
         @test step(tr.t) ≈ 20ms
         @test length(tr.t) == length(tr.F) == length(tr.c)
-        @test length(tr.B) == 4000
+        @test length(tr.B) == 4001                            # start of the 4000 steps, and the end
         @test all(==(1), tr.F[tr.t .< 500])                   # no noise, flat before the first spike
         @test maximum(tr.F) > 1 + CaModel().A                 # two close spikes add up
         # any real spike-time type gives the same trace
@@ -83,7 +83,7 @@ using CalciumSpike: ms, s, Hz
         @test calcium_trace(spikes, 0.05, (0.0, 4000.0)).F == tr.F
         # interval not starting at zero
         late = calcium_trace(spikes, 50Hz, (1s, 4s))
-        @test first(late.t) > 1s && last(late.t) <= 4s
+        @test first(late.t) == 1s && last(late.t) == 4s
         @test length(late.F) == length(late.t)
         @test_throws ArgumentError calcium_trace(spikes, 50Hz, (0s, 4s); seed = 1, rng = Xoshiro(1))
     end

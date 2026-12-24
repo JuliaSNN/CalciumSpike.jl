@@ -3,10 +3,10 @@ const CS = CalciumSpike
 
 # noisy parameters so both the drift and the white noise are exercised
 noisy = CaModel(η = 0.05, σ = 0.02)
-spikes1 = Float32.(sort(rand(Xoshiro(1), 40) .* 9.9))   # spike times and interval in ms
-spikes_v = [Float32.(sort(rand(Xoshiro(10 + k), 30) .* 9.9)) for k in 1:5]
-interval = (0.0, 10.0)
-sr = 50.0
+spikes1 = Float32.(sort(rand(Xoshiro(1), 40) .* 9900))   # spike times and interval in ms
+spikes_v = [Float32.(sort(rand(Xoshiro(10 + k), 30) .* 9900)) for k in 1:5]
+interval = (0.0, 10_000.0)
+sr = 50CS.Hz
 
 single(; kw...) = calcium_trace(spikes1, sr, interval; params = noisy, kw...)
 multi(; kw...) = calcium_trace(spikes_v, sr, interval; params = noisy, kw...)

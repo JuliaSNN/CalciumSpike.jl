@@ -11,6 +11,7 @@ end
     run_testfile("forward_model.jl")
     run_testfile("seed.jl")
     run_testfile("time_handling.jl")
+    run_testfile("noise_and_time_axis.jl")
     run_testfile("postprocessing.jl")
     run_testfile("noise_correction.jl")
     run_testfile("comparison.jl")
@@ -18,4 +19,5 @@ end
     run_testfile("makie_ext.jl")
     run_testfile("doc_examples.jl")
     run_testfile("quality.jl")
+    run_testfile("matlab_ext.jl")          # last: it defines the methods of the MATLAB extension
 end

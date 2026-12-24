@@ -8,14 +8,8 @@ CalciumSpike.activate_MLSpike()
 # Create a sample spiketimes data structure
 ss = generate_spike_train(ntrial=2)
 ##
-amin = 0.04; amax = 0.1;
-taumin = 0.4; taumax = 1.6;
-sigmamin = 0.005; sigmamax = 0.05;
-##
+# a, tau and sigma are drawn at random by `MLSpike_params`
 calcium_gen_params = (;
-    a = amin * exp(rand() * log(amax/amin)),
-    tau = taumin * exp(rand() * log(taumax/taumin)),
-    sigma = sigmamin * exp(rand() * log(sigmamax/sigmamin)),
     saturation = 0.1,
     dt = 0.02,
     drift_parameter = [5, 0.015],

@@ -15,6 +15,13 @@ using Makie
 
     fig = plot_comparison(CaModel(σ = 0.01), 10Hz, CaPostProcess())
     @test fig isa Figure
+    # every time axis is in seconds: the simulation lasts 40 s
+    time_axes = [ax for ax in fig.content if ax isa Axis && ax.xlabel[] == "Time (s)"]
+    @test length(time_axes) >= 8
+    for ax in time_axes, plot in ax.scene.plots
+        x = first.(plot[1][])
+        @test 39 < maximum(x) <= 40 && minimum(x) >= 0
+    end
 
     maps = Dict(:a => rand(Float32, 5, 4, 2), :b => rand(Float32, 5, 4, 2))
     fig = spatial_map_plot!(Figure(), maps, [:a, :b], 1:5, 1:4; col_labels = ["t1", "t2"])

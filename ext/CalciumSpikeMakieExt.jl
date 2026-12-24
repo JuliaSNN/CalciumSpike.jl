@@ -1,7 +1,7 @@
 module CalciumSpikeMakieExt
 
 using CalciumSpike
-using CalciumSpike: run_comparison, s, ms
+using CalciumSpike: run_comparison, s, ms, Hz
 using Makie
 using SNNModels: firing_rate
 using Statistics: cor, mean, quantile
@@ -19,11 +19,11 @@ function CalciumSpike.plot_comparison(params, input_rate, params_post=CaPostProc
     plot_gCamp_and_deconvolution!(Deneux_fig, gcamp.r, spikes, gcamp.signal, gcamp.dec, "BioPhysical model")
 
     c = cor(double_exp.signal, gcamp.signal)
-    ax = Axis(fig[3,1][1,1], xlabel="Time (s)", ylabel="ΔF/F (%)", title="Correlation : $(round(c, digits=2))")
-    plt1 = lines!(ax, double_exp.r, double_exp.signal, color=:purple, label="simple (double exponential kernel)")
-    ax = Axis(fig[3,1][1,1], xlabel="Time (s)", ylabel="ΔF/F (%)", yaxisposition=:right)
+    ax = Axis(fig[3,1][1,1], xlabel="Time (s)", ylabel="ΔF/F", title="Correlation : $(round(c, digits=2))")
+    plt1 = lines!(ax, double_exp.r ./s, double_exp.signal, color=:purple, label="simple (double exponential kernel)")
+    ax = Axis(fig[3,1][1,1], xlabel="Time (s)", ylabel="ΔF/F", yaxisposition=:right)
     hidexdecorations!(ax)
-    plt2 = lines!(ax, gcamp.r, gcamp.signal, color=:orange, label="biophysical (Deneux et al. 2016)")
+    plt2 = lines!(ax, gcamp.r ./s, gcamp.signal, color=:orange, label="biophysical (Deneux et al. 2016)")
     Legend(fig[3,1][1,2], [plt1, plt2], ["simple (double exponential kernel)", "biophysical (Deneux et al. 2016)"], orientation=:vertical)
 
 
@@ -81,8 +81,9 @@ function CalciumSpike.plot_correlation_heatmaps(x_data, y_data, corr_calcium, co
 end
 
 function CalciumSpike.plot_gCamp_and_deconvolution!(layout, r, spikes, signal, dec_exp, title)
-    ax = Axis(layout[1,1], xlabel="Time (s)", ylabel="Firing Rate (Hz)", title=title)
-    right_ax = Axis(layout[1,1], xlabel="Time (s)", ylabel="ΔF/F (%)",  yaxisposition = :right)
+    dec_exp = dec_exp ./ Hz                       # from kHz to spikes/s
+    ax = Axis(layout[1,1], xlabel="Time (s)", ylabel="Deconvolved activity (1/s)", title=title)
+    right_ax = Axis(layout[1,1], xlabel="Time (s)", ylabel="ΔF/F",  yaxisposition = :right)
     spikes_ax = Axis(layout[1,1])
     xlims!(ax, extrema(r)./s)
     xlims!(right_ax, extrema(r)./s)
@@ -140,9 +141,9 @@ function CalciumSpike.plot_spike_detection(original, results; neuron_index=1, kw
     ax = Axis(fig[1, 1], xlabel="Time (s)", ylabel="Fluorescence (a.u.)", title="MLSpike Spike with autocalibration", yaxisposition=:right)
     lines!(ax, original.t ./1000, original.fluo[neuron_index], label="Simulated Calcium Signal")
 
-    ca_fit = estimate.fit[1]
+    ca_fit = estimate.fit[neuron_index]
     lines!(ax, original.t./1000, ca_fit, label="Simulated Calcium Signal", color=:red)
-    ca_drift = estimate.drift[1]
+    ca_drift = estimate.drift[neuron_index]
     lines!(ax, original.t./1000, ca_drift, label="Simulated Calcium Signal", color=:red, linestyle=:dash)
     xlims!(ax, 20, sim_time/1000)
     # ax = Axis(fig[2, 1], xlabel="Time (s)", ylabel="Fluorescence (a.u.)", title="MLSpike Spike with autocalibration")

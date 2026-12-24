@@ -44,6 +44,7 @@
 
 - `delta_f_over_f` takes `F0`, a known baseline. The documentation gives the bias of the estimated baseline for
   neurons with tonic activity: 5 spikes/s are estimated as 0.9.
+- `neuron_coords` and `compute_spatial_map` take any matrix of points, also a view.
 - `evaluate_deconvolution` takes `τ`, the time constant of the kernel of the true rate.
 - `biophysical_calcium`, `run_comparison` and `ca_fr_correlation` accept sampling rates whose frame does not divide the
   duration (30 Hz, 7 Hz).

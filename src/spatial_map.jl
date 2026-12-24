@@ -5,7 +5,7 @@ Return the x and y coordinates of `neurons` from `points`, given either as a
 matrix with x, y columns or as a vector of `(x, y)` tuples.
 """
 function neuron_coords(points, neurons)
-    if isa(points, Matrix)
+    if points isa AbstractMatrix
         points[neurons, 1], points[neurons, 2]
     else
         [p[1] for p in points][neurons], [p[2] for p in points][neurons]

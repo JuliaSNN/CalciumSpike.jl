@@ -92,7 +92,7 @@ function bin_spikes(spiketimes::AbstractVector, dt::Real, interval)
     counts = zeros(Int, n)
     @inbounds for ts in spiketimes
         (ts < t0 - EDGE_TOLERANCE * step || ts >= t1) && continue
-        k = floor(Int, (Float64(ts) - t0) / step + _edge_tolerance(ts, step)) + 1
+        k = max(1, floor(Int, (Float64(ts) - t0) / step + _edge_tolerance(ts, step)) + 1)
         k > n && continue   # last partial bin when (t1 - t0) / dt is not an integer
         counts[k] += 1
     end

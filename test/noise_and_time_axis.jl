@@ -99,6 +99,11 @@ end
         @test all(==(1), bin_spikes(t0 .+ 0.1 .* ks, 0.1f0, (t0, t0 + 1000)))
     end
     @test all(==(1), bin_spikes(Float32.((0:999) ./ 10), 0.1f0, (0.0, 100.0)))
+    # a spike on the start of the interval up to rounding is in the first bin, never before it
+    for t0 in (600e3, 8.64e7), below in 0:20
+        spike = t0 - below * eps(t0)
+        @test bin_spikes([spike], 0.1, (t0, t0 + 1)) in ([1; zeros(Int, 9)], zeros(Int, 10))
+    end
     # inside the bins nothing moves
     @test bin_spikes([0.0999, 0.1001, 0.15], 0.1, (0.0, 0.3)) == [1, 2, 0]
     @test bin_spikes([0.3], 0.1, (0.0, 0.3)) == [0, 0, 0]

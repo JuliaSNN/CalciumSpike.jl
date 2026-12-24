@@ -5,8 +5,8 @@
 [![Docs (stable)](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliasnn.github.io/CalciumSpike.jl/stable/)
 [![Docs (dev)](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliasnn.github.io/CalciumSpike.jl/dev/)
 
-Simulate calcium-imaging fluorescence from spike trains and estimate firing
-rates back from ΔF/F traces. The forward model is the physiological model of
+Simulate calcium-imaging fluorescence from spike trains and estimate the time
+course of the activity from ΔF/F traces. The forward model is the physiological model of
 [Deneux et al. 2016](https://doi.org/10.1038/ncomms12190) (calcium decay,
 saturating indicator, baseline drift, measurement noise); the inverse step is an
 analytical deconvolution followed by Gaussian smoothing. The package works with
@@ -46,7 +46,26 @@ dff, t = delta_f_over_f(trace.t, trace.F)
 rate = calcium_postprocess(dff, t, CaPostProcess(τ = 0.8s, A = 0.05))
 ```
 
-`rate` is the estimated activity on the time axis `t`. Pass a vector of spike
+`rate` is the estimated activity (kHz) on the time axis `t`, the times of the imaging
+frames. Its time course follows the firing rate, but its level does not: the
+baseline F0 is estimated from the trace (20th percentile of a running median), and for
+a neuron that fires all the time this estimate includes the calcium of the tonic
+activity. Mean rate obtained with this pipeline from Poisson spike trains of 300 s
+without noise or saturation (`τ = 0.8s`, `A = 0.05`):
+
+| true rate (Hz) | F0 estimated (default) | F0 known (`F0 = 1`) |
+|---:|---:|---:|
+| 0.2 | 0.2 | 0.2 |
+| 1.0 | 0.6 | 1.0 |
+| 2.0 | 0.7 | 2.0 |
+| 5.0 | 0.9 | 5.0 |
+| 10.0 | 1.1 | 10.0 |
+| 20.0 | 1.3 | 20.0 |
+
+To recover the level pass the resting fluorescence, if it is known:
+`delta_f_over_f(trace.t, trace.F; F0 = 1)`.
+
+Pass a vector of spike
 trains to `calcium_trace` to simulate a population. Plotting functions are
 available after loading a Makie backend; the MLspike interface needs MATLAB
 and MATLAB.jl (see the documentation).

@@ -44,8 +44,20 @@ With ``n = 1``, ``c_0 = 0`` and ``\tau_r = 0`` this is the original model of
 Deneux et al. 2016, ``F = B\,(1 + A c / (1 + g c)) + \sigma\varepsilon``;
 setting also ``g = 0`` and ``\eta = 0`` gives the linear convolution limit.
 
-All times are in ms (SNNModels.jl units). The model is integrated on a 1 ms
-grid (`params.dt`) and resampled at the requested sampling rate.
+All times are in ms and rates in kHz (SNNModels.jl units). The model is integrated on a 1 ms
+grid (`params.dt`) and read at the imaging frames.
+
+## Time axis and noise of the frames
+
+The frames are at ``t_0, t_0 + 1/f, \ldots`` up to the end of the interval, for one spike train and for a
+population. The sample `F[k]` is the fluorescence at the time `t[k]`; a spike acts at the end of its
+integration step, at most `params.dt` late. The same times are used for the ground-truth firing
+rate in [`biophysical_calcium`](@ref), [`run_comparison`](@ref) and [`ca_fr_correlation`](@ref).
+
+The measurement noise is drawn once per frame, after the noiseless fluorescence has been read at the
+frame times: its standard deviation is ``\sigma`` at every frame and for every sampling rate, and
+two frames are independent. The baseline drift is a process in time and is integrated on the
+`params.dt` grid.
 
 ## Randomness and reproducibility
 

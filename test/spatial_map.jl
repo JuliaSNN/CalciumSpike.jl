@@ -5,6 +5,8 @@ using Test, Random, Statistics, CalciumSpike
     @test neuron_coords(pts, [1, 4]) == ([0.05, 0.15], [0.05, 0.15])
     @test neuron_coords([(0.05, 0.05), (0.15, 0.15)], [2]) == ([0.15], [0.15])
 
+    @test neuron_coords(view(pts, :, 1:2), [1, 4]) == ([0.05, 0.15], [0.05, 0.15])     # any matrix type
+
     rng = Xoshiro(1)
     activity = Dict(:r1 => rand(rng, 4, 20), :r2 => rand(rng, 4, 20), :r3 => rand(rng, 4, 20))
     entries = Dict(:a => [:r1, :r2], :b => [:r3])

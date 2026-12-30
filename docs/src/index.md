@@ -1,7 +1,7 @@
 # CalciumSpike.jl
 
 CalciumSpike.jl simulates calcium-imaging fluorescence from spike trains and
-estimates firing rates back from ΔF/F traces, so that spike-inference methods
+estimates the time course of the activity from ΔF/F traces, so that spike-inference methods
 can be tested against a known ground truth.
 
 The forward model is the physiological model of
@@ -25,12 +25,9 @@ MLspike toolbox allows a direct comparison of the two approaches.
 
 ## Installation
 
-The package is not registered in the General registry yet. Install it from
-GitHub:
-
 ```julia norun
 using Pkg
-Pkg.add(url = "https://github.com/JuliaSNN/CalciumSpike.jl", rev = "v0.2.0")
+Pkg.add("CalciumSpike")
 ```
 
 ## Units
@@ -65,6 +62,10 @@ dec = calcium_postprocess(dff, t, pp)
 
 length(dec) == length(t)
 ```
+
+`dec` is in kHz at the times `t` of the imaging frames. It follows the time course of the
+firing rate; its mean is lower than the firing rate unless the baseline `F0` is known
+(see [Baseline of a neuron with tonic activity](@ref)).
 
 For a population, pass a vector of spike trains; the result is a vector of
 traces and their common time axis:

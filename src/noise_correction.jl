@@ -26,7 +26,7 @@ Generates synthetic neural activity data for a given number of classes, neurons,
 - `num_signals`: The number of distinct signals to generate (default is 10).
 - `noise_level`: The standard deviation of the noise to add to the signals (default is 1.0).
 - `baseline_bias`: A bias added to the signal to create a baseline activity (default is 0.0).
-- `rng`, `seed`: random source. Default (`nothing`) draws from the global RNG, as before. An integer `seed` uses a fresh local `Random.Xoshiro(seed)` for the call, giving bitwise-identical output regardless of global RNG state. `rng` and `seed` together throw an `ArgumentError`.
+- `rng`, `seed`: random source. Default (`nothing`) draws from the global RNG. An integer `seed` uses a fresh local `Random.Xoshiro(seed)` for the call, giving bitwise-identical output regardless of global RNG state. `rng` and `seed` together throw an `ArgumentError`.
 Returns a 3D array of shape (num_classes, num_neurons, num_trials) containing the simulated neural activity for each class, neuron, and trial.
 """
 function generate_synthetic_data(num_classes::Int, num_neurons::Int,  num_trials::Int; num_signals::Int = 10, noise_level= 1.0, baseline_bias = 0.0, rng = nothing, seed = nothing)
@@ -48,43 +48,68 @@ end
 
 
 """
-    noise_correction(activities::Array{Float32, 3}; n_group=5) -> Matrix{Float32}
+    noise_correction(activities::Array{Float32, 3}; n_group=5) -> Matrix{Union{Missing, Float32}}
 
 Noise-corrected correlation between the units indexed by the first dimension
 of `activities` (neurons, or classes for the output of
 [`generate_synthetic_data`](@ref)).
 
 `activities` has shape (units, samples, trials). For each unit the trials
-are averaged in `n_group` blocks ([`split_mean`](@ref)); the raw
+are averaged in `n_group` blocks ([`split_mean`](@ref)). The raw
 correlation `ρ0` of two units is the mean correlation over all pairs of
-blocks, and it is divided by `sqrt(|r_i r_j|)`, where `r_i` is the mean
-correlation between different blocks of unit `i` (its reliability). Pairs
-whose correction factor is below 0.05 are set to 0; the diagonal is 1.
+blocks, and the reliability `r_i` of unit `i` is the mean correlation between
+its different blocks. The corrected correlation is `ρ0 / sqrt(r_i r_j)`.
+
+The correction is defined only for reliable units. A pair is `missing` when one of the
+reliabilities is zero, negative or `NaN` (the responses of that unit do not repeat across trials, or
+are constant), and when `sqrt(r_i r_j)` is below 0.05. The diagonal is always 1, also for an unreliable
+unit: it carries no information on the reliability.
+
+# Using the result
+- Mean over the pairs that are defined: `mean(skipmissing(ρ[i, :]))`.
+- Two matrices are compared on the pairs defined in both:
+
+```julia
+pairs = [(i, j) for i in axes(A, 1) for j in 1:i-1 if !ismissing(A[i, j]) && !ismissing(B[i, j])]
+cor([A[i, j] for (i, j) in pairs], [B[i, j] for (i, j) in pairs])
+```
+- Do not replace `missing` with 0: 0 is the value of two reliable units with unrelated responses.
+- For a plot: `coalesce.(ρ, NaN)`.
+- Report the fraction that is missing. In pure noise most pairs are: 89 % with 20 samples,
+  96 % with 50 and more than 99 % with 200 (10 trials, `n_group = 5`).
+
+!!! note "Values outside [-1, 1]"
+    The corrected value is a ratio of two estimates, not a correlation of data. With few trials, few
+    samples or small reliabilities it is larger than 1 in absolute value for some pairs. These values
+    are returned as they are: clipping them would bias the mean over pairs. More trials, or a
+    selection of the reliable units, reduce their number.
+
+`n_group` must be between 2 and the number of trials (`ArgumentError`).
 """
 function noise_correction(activities::Array{Float32, 3}; n_group=5)
-    all_corr = zeros(Float32, size(activities, 1), size(activities, 1))
-    for i in axes(activities, 1)
-        for j = axes(activities, 1)
-            activity_i = activities[i, :, :] |> x-> split_mean(x, n_group)
-            activity_j = activities[j, :, :] |> x-> split_mean(x, n_group)
+    n_units, _, n_trials = size(activities)
+    2 <= n_group <= n_trials || throw(ArgumentError(
+        "`n_group` must be between 2 and the number of trials ($n_trials), got $n_group: the reliability is the correlation between different blocks of trials"))
 
-            R = size(activity_i, 2)
-            ρ0 = sum(cor(activity_j, activity_i))/R^2
-            ns_cor_i = cor(activity_i) |> x->(sum(x)-size(x, 1)) / (R*(R-1))
-            ns_cor_j = cor(activity_j) |> x->(sum(x)-size(x, 1)) / (R*(R-1))
-            correction = sqrt(abs(ns_cor_i * ns_cor_j))
-            ρ = ρ0 / correction
-            all_corr[i, j] = ρ
-            if correction < 0.05 # (or some threshold based on the expected noise correlation)
-                # (ns_cor_i<0.001 || ns_cor_j < 0.001)
-                all_corr[i, j] = 0
-            end
-            # end
-            j == i && (all_corr[i, j] = 1.0)
-            all_corr[j, i] = all_corr[i, j]
+    blocks = [split_mean(activities[i, :, :], n_group) for i in 1:n_units]
+    reliability = [_reliability(x) for x in blocks]
+
+    all_corr = Matrix{Union{Missing, Float32}}(missing, n_units, n_units)
+    for i in 1:n_units
+        all_corr[i, i] = 1
+        for j in 1:i-1
+            # also false for a NaN, the reliability of a unit with constant activity
+            (reliability[i] > 0 && reliability[j] > 0) || continue
+            correction = sqrt(reliability[i] * reliability[j])
+            correction < 0.05 && continue
+            ρ0 = sum(cor(blocks[j], blocks[i])) / n_group^2
+            all_corr[i, j] = all_corr[j, i] = ρ0 / correction
         end
     end
-    all_corr 
+    return all_corr
 end
+
+# Mean correlation between the different columns (blocks of trials) of one unit
+_reliability(blocks) = (sum(cor(blocks)) - size(blocks, 2)) / (size(blocks, 2) * (size(blocks, 2) - 1))
 
 export split_mean, generate_synthetic_data, noise_correction

@@ -57,8 +57,8 @@ function spk_calcium end
     MLSpike_params(; saturation=0.1, dt=0.02, drift_parameter=[5, 0.015]) -> params
 
 Build a MATLAB `spk_calcium` parameter struct with the given saturation, frame
-interval `dt` (seconds) and drift parameters; amplitude `a`, decay `tau` and
-noise `sigma` are drawn log-uniformly from the MLspike default ranges. Use it
+interval `dt` (seconds) and drift parameters. The amplitude `a` (0.04 to 0.1), the decay `tau`
+(0.4 to 1.6 s) and the noise `sigma` (0.005 to 0.05) are drawn log-uniformly by MATLAB. Use it
 as `params` of [`spk_calcium`](@ref).
 
 Requires MATLAB.jl to be loaded.
@@ -76,6 +76,7 @@ Estimate calcium indicator parameters from fluorescence traces using MATLAB
 - `dt=0.02`: frame interval in seconds
 - `amin, amax`: amplitude search range (default 0.04–0.1)
 - `taumin, taumax`: decay time constant search range in seconds (default 0.4–1.6)
+- `saturation=0.1`: indicator saturation, not estimated
 - `σmin, σmax`: noise search range (default 0.005–0.05)
 
 # Returns

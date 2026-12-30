@@ -98,7 +98,7 @@ end
 
 CalciumSpike.spk_calcium(spikes, params) = CalciumSpike.spk_calcium(spikes; params=params)
 
-function CalciumSpike.MLSpike_params(; saturation = 0.1, dt = 0.02, drift_parameter = [5, 0.015],  kwargs...)
+function CalciumSpike.MLSpike_params(; saturation = 0.1, dt = 0.02, drift_parameter = [5, 0.015])
     pcal = nothing
     mat"""
     amin = 0.04; amax = 0.1;
@@ -108,7 +108,6 @@ function CalciumSpike.MLSpike_params(; saturation = 0.1, dt = 0.02, drift_parame
     a = amin * exp(rand(1) * log(amax/amin));
     tau = taumin * exp(rand(1) * log(taumax/taumin));
     sigma = sigmamin * exp(rand(1) * log(sigmamax/sigmamin));
-    dt = 0.02;
 
     pcal = spk_calcium('par');
 
@@ -139,7 +138,7 @@ function CalciumSpike.autocalibration(calcium; dt = 0.02, amin = 0.04, amax = 0.
     pax.amax = $amax;
     pax.taumin = $taumin;
     pax.taumax = $taumax;
-    pax.saturation = 0.1;
+    pax.saturation = $saturation;
     pax.display = 'none';
     pax.mlspikepar.dographsummary = false;
     [$tauest $aest $sigmaest] = spk_autocalibration($calcium, pax);
@@ -148,9 +147,9 @@ function CalciumSpike.autocalibration(calcium; dt = 0.02, amin = 0.04, amax = 0.
     tau = isa(tauest, Number) ? tauest : NaN
     sigma = isa(sigmaest, Number) ? sigmaest : NaN
     @info "Autocalibration results: "
-    @info "a=$(round(aest, digits=3))"
-    @info "tau=$(round(tauest, digits=3))"
-    @info "sigma=$(round(sigmaest, digits=3))"
+    @info "a=$(round(a, digits=3))"
+    @info "tau=$(round(tau, digits=3))"
+    @info "sigma=$(round(sigma, digits=3))"
     return (;tau, a, sigma)
 end
 
@@ -166,7 +165,7 @@ function CalciumSpike.estimation_params(; dt::R, a::R, tau::R, saturation=0.1, s
     par.dographsummary = true;
     par.drift.parameter = $drift_parameter;
     $param = par;
-    delete(par)
+    clear par;
     """
     ## Pretty print the parameters
     @info "####################################################"
@@ -201,7 +200,7 @@ function CalciumSpike.spike_estimate(calcium, par)
     fit = nothing
     drift = nothing
     mat"""
-    [spikest fit drift] = spk_est($calcium_mat, par);
+    [spikest fit drift] = spk_est($calcium_mat, $par);
     $spikest = spikest;
     $fit = fit;
     $drift = drift;
@@ -210,7 +209,7 @@ function CalciumSpike.spike_estimate(calcium, par)
 end
 
 function CalciumSpike.MLspike_estimate(calcium; dt=0.02, saturation=0.1, drift_parameter=0.01)
-    autocalib = CalciumSpike.autocalibration(calcium[1:1], dt=0.02)
+    autocalib = CalciumSpike.autocalibration(calcium[1:1]; dt, saturation)
     estimate_params = CalciumSpike.estimation_params(dt=dt, a=autocalib.a, tau=autocalib.tau, saturation=saturation, sigma=autocalib.sigma, drift_parameter=drift_parameter)
     CalciumSpike.spike_estimate(calcium, estimate_params)
 end

@@ -15,7 +15,7 @@ Returns the figure (nothing is saved to disk).
 
 # Arguments
 - `params`: forward-model parameter struct passed to `run_comparison`
-- `input_rate`: ground-truth firing rate used to drive `run_comparison`
+- `input_rate`: ground-truth firing rate used to drive `run_comparison`, in kHz (`10Hz` for 10 spikes/s)
 - `params_post`: post-processing parameters for the deconvolution step
   (default `CaPostProcess()`); `dec` fields are `nothing` if you pass `nothing`
   here, which would break the deconvolved-activity panel below, so keep a
@@ -67,10 +67,10 @@ raster and right axes to avoid clutter. A legend is placed in column 2 of
 
 # Arguments
 - `layout`: target `GridLayout` (or figure position)
-- `r`: time axis vector (seconds)
-- `spikes`: spike-time vector (seconds)
-- `signal`: ΔF/F fluorescence trace
-- `dec_exp`: deconvolved activity trace
+- `r`: time axis vector (ms; drawn in seconds)
+- `spikes`: spike-time vector (ms; drawn in seconds)
+- `signal`: ΔF/F fluorescence trace, as a fraction of the baseline
+- `dec_exp`: deconvolved activity trace (1/ms, as [`calcium_postprocess`](@ref) returns it; drawn in 1/s)
 - `title::String`: axis title
 
 # Returns

@@ -8,17 +8,21 @@ CurrentModule = CalciumSpike
 
 ## Method
 
-For each neuron pair ``(i, j)``, the raw cross-correlation ``\rho_0`` is
-computed across split-half trial groups. Noise correlations
-``\rho^\text{noise}_{i}`` and ``\rho^\text{noise}_{j}`` are estimated from
-within-condition variability. The corrected correlation is:
+The trials of each neuron are averaged in `n_group` blocks. For a pair ``(i, j)`` the raw
+correlation ``\rho_0`` is the mean correlation over all pairs of blocks, one of each neuron. The
+reliability ``r_i`` is the mean correlation between the different blocks of the same neuron: 1 without
+trial-to-trial noise, 0 for a neuron whose response does not repeat. The corrected correlation is
 
 ```math
-\rho_{ij} = \frac{\rho_0}{\sqrt{|\rho^\text{noise}_i \cdot \rho^\text{noise}_j|}}
+\rho_{ij} = \frac{\rho_0}{\sqrt{r_i \, r_j}}
 ```
 
-Pairs where the correction factor is below a threshold (< 0.05) are set to
-zero to avoid amplifying noise-dominated estimates.
+The estimate of a small reliability can be negative, and the correction is then not defined. A pair is
+`missing` when ``r_i \le 0`` or ``r_j \le 0``, or when ``\sqrt{r_i r_j} < 0.05``. It is not 0, which is the
+value of two reliable neurons with unrelated responses. The diagonal is 1 for every neuron.
+
+``\rho_{ij}`` is a ratio of estimates and is not bounded by 1. Values with ``|\rho_{ij}| > 1`` are
+returned as they are; many of them mean that there are too few trials or samples for the correction.
 
 ## Example
 
@@ -29,7 +33,15 @@ using CalciumSpike
 data = generate_synthetic_data(20, 50, 10; num_signals = 4, noise_level = 1.0, seed = 1)
 ρ = noise_correction(data; n_group = 2)
 size(ρ) == (20, 20)
+
+# mean over the pairs that are defined, and the fraction of missing pairs
+using Statistics
+off_diagonal = [ρ[i, j] for i in 1:20 for j in 1:i-1]
+mean(skipmissing(off_diagonal)), count(ismissing, off_diagonal) / length(off_diagonal)
 ```
+
+Two matrices, for example of two brain areas, are compared on the pairs defined in both
+(see [`noise_correction`](@ref)).
 
 ## Functions
 
